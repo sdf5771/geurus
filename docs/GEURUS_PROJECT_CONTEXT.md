@@ -8,8 +8,8 @@
 | **프로젝트명 / 산출물명** | **Geurus** (그루스) [확정일: 2026-09-15] |
 | **형태** | macOS 데스크톱 오버레이 앱 (Electron) |
 | 최초 작성일 | 2026-09-15 |
-| 최종 갱신일 | 2026-09-16 |
-| 문서 버전 | v2.6 |
+| 최종 갱신일 | 2026-09-18 |
+| 문서 버전 | v2.17 |
 | 관리 담당 | *미확정* |
 | 저장소 | **`github.com/sdf5771/geurus`** [확정일: 2026-09-15] |
 | **형제 프로젝트** | **GitGrove** — `github.com/sdf5771/gitgrove` (브랜드·디자인 시스템 공유) |
@@ -81,7 +81,7 @@ Project (프로젝트 = Claude Code 세션의 cwd)
 | **은유** | **"에이전트 하나, 그루 하나"** — GitGrove의 *"커밋 하나, 새싹 하나"* 계승 |
 | **핵심 가치** | 몇 개가 돌고 있고 무엇을 하는지, 무엇이 내 승인을 기다리는지를 **한눈에** |
 | **형태** | macOS 데스크톱 오버레이 (항상 위 · 투명 · 클릭 통과) |
-| **스택** | Electron + React + TypeScript (GitGrove와 동일) |
+| **스택** | Electron + React + TypeScript (GitGrove와 브랜드·토큰 공유, 런타임 버전은 독립) [갱신 2026-09-18] |
 | **브랜딩** | GitGrove 디자인 시스템 공유. 아케이드 다크 톤 유지 |
 | **저장소** | **`sdf5771/geurus`** — 별도 저장소. GitGrove에 통합하지 않음 |
 
@@ -123,7 +123,7 @@ Project (프로젝트 = Claude Code 세션의 cwd)
 | 0 | 사전 조사 | 도구 서베이 · JSONL 스키마 실측 · 브랜드 자산 확보 · 스택 확정 | ✅ |
 | 0.5 | **디자인 시안** | 산출물 ①~⑦ 전부 수령. **디자인 완결** | ✅ [2026-09-15] |
 | 1 | **오버레이 셸** | 투명·항상위·클릭통과 창 + **트레이 아이콘**(`sprout` 1종 + `종료`) + 그루 1마리 정지 렌더 | ✅ [2026-09-16] PR #1 머지. **수동 검증 일부 대기** — `docs/qa/M1_MANUAL_CHECKLIST.md` |
-| 2 | **데이터 레이어** | JSONL 워처 → 서브에이전트 목록·상태 | ⬜ |
+| 2 | **데이터 레이어** | JSONL 워처 → 서브에이전트 목록·상태 | ✅ **로컬 구현·QA·review·vision 완료** [2026-09-18]. 아직 커밋·PR·머지 전 |
 | 3 | **모션 시스템** | 포즈 그리드 + 프레임 테이블 | ⬜ |
 | 4 | **말풍선 · 정원 패널** | 상태·툴명 표시, 다수 배치 | ⬜ |
 | 5 | (선택) Herdr 연동 | 소켓 조회 → pane 점프 | ⬜ |
@@ -190,6 +190,8 @@ app.dock.hide()
 
 - **프로젝트 식별은 반드시 레코드의 `cwd` 필드로.** 디렉터리명 인코딩(`/`→`-`)은 역변환이 모호함
 - 디렉터리 워처만으로 목록 UI가 성립 → **JSONL 전체 파싱 불필요**
+
+**로컬 구현 확인 [추가 2026-09-18]** — `chokidar`가 디렉터리의 추가·변경·삭제를 감시하고, main이 meta·부모·자식 JSONL을 결합해 전체 agent snapshot을 preload IPC로 전달한다. renderer는 Zustand에 보관한다. `cwd`가 없는 meta만으로 프로젝트를 추정하지 않으며, `async_launched`를 완료나 확정된 실행 중으로 오판하지 않는다. 사용자에게 보이는 목록 화면·클릭 동작은 이 단계에 추가하지 않았다. 계약은 `agent-log/interfaces.md` IPC v2, QA는 `docs/qa/M2_DATA_LAYER_QA.md`를 참조한다. 격리 fixture를 쓴 실제 Electron 앱에서 시작→완료→추가→삭제 전달을 확인했다. 장기 메모리 상한과 첫 스캔 시간은 후속 관측 대상이다.
 
 **✅ 실시간 flush 검증 완료** [2026-09-15]
 
@@ -387,12 +389,14 @@ const GARDEN = {
   slotsPerBed:5,                   // 초과 그루는 +N 배지
   priority:['blocked','crashed','done','working','idle'],
   scaleByPriority:{ blocked:3, crashed:3, done:2, working:2, idle:2 },
-  grip:{ h:26, drag:true },        // 창 테두리 없음 → 유일한 손잡이
+  grip:{ h:26, drag:true },        // 상단 그립 유지; 몸통 드래그도 허용
   bg:'solid',                      // 'solid' | 'clear'
 };
 ```
 
-- **상단 그립 바(26px)가 유일한 드래그 손잡이** — 창 테두리가 없기 때문
+- ~~상단 그립 바(26px)가 유일한 드래그 손잡이~~ → **그루 몸통과 상단 26px 그립을 모두 드래그 손잡이로 사용한다** [갱신 2026-09-18]. 출처: 사용자 선택 2026-09-18. 기존 `docs/design/screen-layout.html`의 그립 단독 설계는 구현 전 두 영역으로 확장한다
+- **그루를 짧게 클릭하면 연결된 부모 Claude 세션으로 이동한다** [갱신 2026-09-18]. 몸통 드래그에서는 세션 이동을 실행하지 않는다. Herdr와 독립적인 터미널 직접 연결을 조사 중이며, 정확한 대상 확인·복수 탭 처리와 `focusable`은 미확정. 출처: 사용자 선택·정정 2026-09-18, `docs/plans/CLICK_DRAG_INTERACTION.md`
+- **정원 패널의 드래그 위치는 앱 실행 중에만 유지한다** [확정 2026-09-18]. 재시작하면 주 화면 `workArea` 우하단으로 돌아가며, 현재 모니터가 분리되면 보이는 작업 영역 안으로 이동한다. 위치 영구 저장·모니터별 기억은 채택하지 않는다. 출처: 사용자 선택 2026-09-18, `docs/plans/CLICK_DRAG_INTERACTION.md`
 - 승인 대기·비정상 종료는 **×3 배율**로 키워 우선순위를 시각화
 
 ### 3-8. 타입 구분 · 빈 상태 · 트레이 [확정일: 2026-09-15]
@@ -509,10 +513,12 @@ Bash 실행 중 · 40s
 
 ### 3-10. Herdr 연동 (선택, 마일스톤 5)
 
+- **Geurus는 Herdr와 독립된 앱이며, Herdr 없이 터미널에서 실행한 Claude 세션으로 이동할 수 있어야 한다** [확정 2026-09-18]. 정확한 세션↔터미널 탭 연결은 조사·실증 중이고 일반 Claude 실행에서 아직 입증되지 않았다. 출처: 사용자 정정 2026-09-18, `docs/research/CLAUDE_TERMINAL_DIRECT_LINK.md`
+- **연결 범위는 앞으로 Geurus에서 시작한 새 Claude 세션부터** [확정 2026-09-18]. 기존에 열려 있는 세션의 소급 연결은 필수가 아니다. Herdr·Claude 훅에 의존하지 않는 시작 경로에서 세션 ID·프로세스·TTY·터미널 탭을 검증하는 방법을 설계·실증한 뒤에만 클릭 이동을 구현한다. 출처: 사용자 선택 2026-09-18, `docs/qa/TERMINAL_SESSION_MAPPING_POC.md`
 - 오버레이는 pane 밖에서 돌아 `HERDR_ENV=1`이 주입되지 않음
 - **기본 소켓에 직접 접속**: `~/.config/herdr/herdr.sock`
-- `session.snapshot` 으로 워크스페이스·pane 구조 확보 → 그루 클릭 시 해당 pane 포커스
-- Herdr가 없으면 이 기능만 비활성. 앱 자체는 정상 동작
+- `session.snapshot` 으로 워크스페이스·pane 구조 확보. **검증된 단일 세션 ID↔pane 매칭일 때만** `pane.focus`로 이동하는 안을 검토한다 [갱신 2026-09-18]. 출처: backend 읽기 전용 조사·`docs/plans/CLICK_DRAG_INTERACTION.md`
+- Herdr가 없으면 특정 Terminal 탭/pane을 정확히 식별할 근거가 현재 없다. ~~클릭 시 이동 불가 처리·대체 경로는 사용자 결정 대기~~ → **Apple Terminal 우선으로 Claude 세션↔탭의 정확한 직접 연결 방법을 별도 조사한다** [갱신 2026-09-18]. 조사가 성공하기 전 직접 이동을 구현·보장하지 않으며 앱의 관찰·정원 이동은 계속 동작해야 한다. 출처: 사용자 선택 2026-09-18, backend 읽기 전용 조사, `docs/plans/CLICK_DRAG_INTERACTION.md`
 
 ### 3-11. 접근성
 
@@ -560,6 +566,10 @@ Bash 실행 중 · 40s
 | `m` | `#7a4412` | 입 |
 | `s` | `#5fb8e6` | 땀 / 반짝 |
 | `z` | `#9fb0d8` | zzz |
+
+**HQ 스프라이트 격리 실험 결정 [갱신 2026-09-18]** — 제작의 정체성 기준은 사용자 확정 `experiments/hq-sprite-poc/reference/geuru-canonical-idle-v1.png`을 유지한다. 기존 12색 밖의 골드·그린 명암 단계는 **제한적으로 허용**한다. ~~제작 셀과 실제 표시 크기는 미확정~~ → **48×52 논리 픽셀 셀을 직접 제작하고 192×208은 4배 시트로 사용한다. 캐릭터 점유율은 가로 78~83%·세로 84~87% 목표로 재제작한다. 첫 앱 비교 검증 크기는 B 96×104 셀이며 제품 기본 크기는 실기기 QA 후 결정한다** [확정 2026-09-18]. 추가 색의 정확한 수·HEX와 제품 자산 적용은 미확정이다. 위 16×18 원본 팔레트와 현재 앱 자산은 변경하지 않는다. Codex 생성 A/B는 부분 투명 픽셀이 많아 참고 시안으로만 보관한다. 출처: 사용자 선택(2026-09-18), `experiments/hq-sprite-poc/hq-design-spec.md`, `experiments/hq-sprite-poc/codex-imagegen/iteration-2/README.md`.
+
+**HQ 정지 픽셀 PoC 현재 결과 [추가 2026-09-18]** — `experiments/hq-sprite-poc/master/neutral-48x52.png`는 가시 39×45픽셀(점유율 81.25%×86.54%), alpha 0/255, 가시 색 14개이며 192×208 4배 시트와 독립 QA가 일치한다. vision은 정체성 방향성 이탈 0건으로 판정했다. `VITE_GEURUS_HQ_PREVIEW=1 npm run dev`로만 B 비교 모드를 켜며 기본 자산은 그대로다. 격리 Electron DPR 2에서 HQ 가시 bbox 78×90 CSS px, 기본 모드 24×30 CSS px를 확인했다. 앱 review는 Blocker 0·Major 1(비정수 DPR에서 B 셀 CSS 크기 차이)·Minor 2로 **실험 가능, 제품 기본 채택 보류** 판정했다. OS 실클릭/Space·DPR 1/비정수 육안·8프레임은 미검증이다. 출처: `experiments/hq-sprite-poc/master/independent-qa.md`, `experiments/hq-sprite-poc/master/vision-review.md`, `docs/qa/HQ_APP_PREVIEW_QA.md`, `docs/qa/HQ_APP_PREVIEW_REVIEW.md`, `docs/qa/HQ_APP_PREVIEW_VISION.md`.
 
 **표정 7종** — 눈·입 픽셀만 교체하는 패치 방식 (`sleepy`의 zzz, `conflict`의 땀은 예외적으로 눈·입 밖)
 
@@ -643,7 +653,7 @@ font-body : 'Noto Sans KR', sans-serif                  ← 본문
 |---|---|
 | 저장소 | **`github.com/sdf5771/geurus`** |
 | **런타임** | **Electron 30+** [확정일: 2026-09-15] |
-| **UI** | **React 18 + TypeScript 5 + Vite 5** (GitGrove 준거) |
+| **UI** | **React 18 + TypeScript 5 + ~~Vite 5~~ → Vite 7.3.6** [갱신 2026-09-18] (GitGrove와 버전 독립) |
 | **스프라이트 렌더** | **Canvas 2D + 부팅 시 래스터화** — DOM/SVG 매 프레임 재생성 금지 |
 | **말풍선** | **DOM (캔버스 위 절대배치)** — 한글 폰트 폴백·줄바꿈 때문 |
 | **파일 감시** | **chokidar** (main 프로세스) — macOS `fs.watch` 재귀 감시 불안정 |
@@ -653,6 +663,8 @@ font-body : 'Noto Sans KR', sans-serif                  ← 본문
 | 디자인 토큰 | CSS custom properties, GitGrove와 동일 키 |
 | Prettier | 사용자 preferences 기준 준수 |
 | 커밋 / 브랜치 | *미확정* |
+
+**현재 로컬 설치 [추가 2026-09-18]** — Electron 44.4.1, Vite 7.3.6, Vitest 4.1.11, Node 타입 24.13.5, `chokidar` 4.0.3, Zustand 5.0.15. 작업 검증은 Homebrew Node 24.21.0으로 했고 시스템 기본 Node 23.11.0은 변경하지 않았다. 자동 테스트 254개·typecheck·build·스프라이트 원본 대조 통과, npm audit 0건. Electron 44 탐색·크래시 이벤트 순서는 복구와 관련된 부분에서 Electron 30 실측과 같았다. 근거: `docs/qa/ELECTRON_44_UPGRADE_EVIDENCE.md`, `docs/qa/ELECTRON_44_EVENT_ORDER.md`.
 
 > ⚠️ **Pixelify Sans는 한글 미지원.** 한글은 반드시 Noto Sans KR로.
 
@@ -673,9 +685,19 @@ font-body : 'Noto Sans KR', sans-serif                  ← 본문
 |---|---|
 | 공개 배포 여부 | 코드사인·공증 판단에 영향 |
 | 디자인 시스템 공유 방식 | npm 패키지 / 서브모듈 / 수동 복사 |
+| HQ 실험의 추가 골드·그린 명암 수·HEX 및 제품 기본 표시 크기 | 48×52 논리 셀·192×208 시트·목표 점유율·첫 비교 B 96×104는 확정. 추가 색의 구체 수·HEX, 제품 기본 크기와 실제 적용은 제작·실기기 QA 후 판단 [갱신 2026-09-18]. 출처: 사용자 선택 2026-09-18, `experiments/hq-sprite-poc/hq-design-spec.md` |
+| 그루 클릭·몸통 드래그 세부 정책 | 클릭→연결된 부모 Claude 세션 이동, 몸통+상단 26px 그립 드래그→정원 패널 이동은 확정 [갱신 2026-09-18]. Geurus는 Herdr와 독립이며 **앞으로 Geurus에서 시작한 새 세션만 연결**(기존 세션 소급 불필요)하기로 선택. 시작 UX·연결 계약은 설계·실증 전. 위치는 실행 중만 유지·재시작 주 화면 우하단·모니터 분리 시 보이는 영역으로 복귀 확정. 한 세션에 복수의 검증된 터미널 대상이 있을 때 선택 정책은 사용자 결정 대기. 출처: 사용자 선택·정정 2026-09-18, `docs/plans/CLICK_DRAG_INTERACTION.md` |
+| 신규 세션 시작 UX·지원 터미널 | ~~메뉴바/정원 패널/CLI와 지원 터미널 범위 사용자 선택 대기~~ → **메뉴바와 터미널 명령 둘 다 진입점으로 제공하고 Apple Terminal을 먼저 지원** [확정 2026-09-18]. 두 진입점의 동일한 세션·탭 등록/검증 계약과 CLI↔앱 통신은 설계·실기기 검증 전이며, 다른 터미널은 후속 범위. 출처: 사용자 선택 2026-09-18, `docs/plans/GEURUS_SESSION_LAUNCH.md` |
 
 ### 8-2. 기술적 확인 필요
 
+- **Electron 44의 OS 실조작** — `docs/qa/M1_ELECTRON_44_QA.md`에서 단일 인스턴스·크래시 복구 일부만 확인. 투명 합성, 실제 클릭 통과, Space·풀스크린, 메뉴바 반전, Retina 픽셀은 사람의 수동 체크리스트 결과 대기 [추가 2026-09-18]
+- **M2 장기 메모리·시작 시간** — 최초 로컬 493 agents/517 관련 JSONL에서 약 845MB를 읽는 데 2.6초 관측. 이후 append는 추가 바이트만 읽지만 파싱 결과 캐시는 파일 수 상한만 있다. 장기 실행 사용량 관측 필요 [추가 2026-09-18]
+- **다른 `webContents`의 M2 IPC 요청 거부** — main에 송신자 조건이 있으나 별도 창에서의 통합 실측은 아직 없음 [추가 2026-09-18]
+- **HQ B 실기기·크기 검증** — opt-in 앱 비교 모드는 QA·vision 방향성 확인을 거쳤으나, 비정수 DPR에서 96×104 CSS 셀과 크기가 달라지는 review Major가 있다. OS 실제 클릭 통과·Space/배경·DPR 1/비정수 육안 결과와 8프레임 일관성은 미검증이다. 제품 기본 크기·자산 채택 전 해결·확인 필요 [추가 2026-09-18]. 출처: `docs/qa/HQ_APP_PREVIEW_QA.md`, `docs/qa/HQ_APP_PREVIEW_REVIEW.md`, `docs/qa/HQ_APP_PREVIEW_VISION.md`
+- **Claude 세션 포커스 매핑** — M2 JSONL의 `sessionId`는 Herdr `pane_id`와 다르다. 읽기 전용 실측에서 일부 세션만 pane과 매칭했으며, `pane.focus`가 macOS 터미널 앱까지 전면 활성화하는지는 미검증이다. Herdr 없는 특정 pane 이동 경로도 미확인. 임의 세션으로 이동시키지 않도록 구현 전에 대상 검증·실기기 포커스 QA 필요 [추가 2026-09-18]. 출처: backend 읽기 전용 조사, `docs/plans/CLICK_DRAG_INTERACTION.md`
+- **Apple Terminal 직접 연결 PoC** — 읽기 전용 진단에서 로컬 JSONL 세션 36개, Claude 프로세스 8개, Terminal 탭 1개 중 명시 ID 인자 후보 3개·열린 JSONL 핸들 0개·세션→PID→TTY→Terminal 탭의 완전한 일대일 연결 **0개**였다 [추가 2026-09-18]. 탭 선택·포커스·설정/훅 변경 없음. 이 표본은 일반 실행 세션 자동 이동의 근거가 되지 않으며, 기존 세션을 정확히 연결할 별도 독립 계약 또는 활성 시험 세션 검증이 필요하다. 출처: `docs/qa/TERMINAL_SESSION_MAPPING_POC.md`
+- **Geurus 시작 신규 세션의 실제 결합** — 로컬 Claude CLI 2.1.275의 `--session-id <UUID>`와 Apple Terminal `do script`의 tab 반환·TTY 계약은 각각 확인했지만, 같은 실행의 세션 ID↔PID↔TTY↔탭 일대일 연결은 아직 실행 검증 전이다 [추가 2026-09-18]. `/clear` 이후 시작 인자의 옛 ID만으로 현재 세션을 보장할 수 없어 최신 ID 확인 방법이 특히 필요하다. 포커스/Automation 권한·Space도 미실측. 출처: `docs/qa/NEW_SESSION_LAUNCH_PREFLIGHT.md`
 - ~~서브에이전트 JSONL 실시간 flush 여부~~ → ✅ **검증 완료** [2026-09-15]
   `tail -F` 로 관측 시 서브에이전트 실행 **도중에 줄이 계속 추가됨**.
   버퍼링 없음 → **읽기 전용(워처) 설계 확정**, 훅 방식 불필요
@@ -742,6 +764,17 @@ npx pixel-agents --no-terminal   # 브라우저 시각화 선례
 
 | 일자 | 버전 | 내용 |
 |---|---|---|
+| 2026-09-18 | **v2.17** | **신규 세션 시작 진입점·초기 터미널 확정** — 메뉴바와 터미널 명령을 모두 제공, Apple Terminal을 먼저 지원. 공통 시작/등록 계약과 CLI↔앱 통신은 기술 실증 전. 정원 패널 시작·iTerm2/전체 터미널은 초기 범위에서 채택하지 않음. 출처: 사용자 선택 2026-09-18, `docs/plans/GEURUS_SESSION_LAUNCH.md` |
+| 2026-09-18 | **v2.16** | **신규 세션 시작 명세·사전 기술 검증** — 새 세션 시작 UX와 초기 지원 터미널은 사용자 선택 대기. `--session-id`와 Terminal `do script` 계약은 개별 확인, 실제 ID→PID→TTY→탭 결합·`/clear` 갱신·포커스는 미실증. 출처: `docs/plans/GEURUS_SESSION_LAUNCH.md`, `docs/qa/NEW_SESSION_LAUNCH_PREFLIGHT.md` |
+| 2026-09-18 | **v2.15** | **터미널 직접 연결 범위 확정** — 앞으로 Geurus에서 시작하는 새 Claude 세션부터 지원하며 기존 열린 세션 소급 연결은 필수 아님. Herdr·훅 비의존 시작 UX와 ID→PID→TTY→탭 등록·갱신을 실증하기 전 클릭 이동 구현은 보류. 출처: 사용자 선택 2026-09-18, `docs/qa/TERMINAL_SESSION_MAPPING_POC.md` |
+| 2026-09-18 | **v2.14** | **Apple Terminal 직접 연결 실험 결과** — Herdr 없는 읽기 전용 실험에서 JSONL 세션 36개 중 Terminal 탭까지 완전 연결 0개. 일반 실행 세션의 ID→PID가 입증되지 않아 자동 이동 구현 보류. 오이동을 막을 별도 연결 계약 검토 필요. 출처: `docs/research/CLAUDE_TERMINAL_DIRECT_LINK.md`, `docs/qa/TERMINAL_SESSION_MAPPING_POC.md` |
+| 2026-09-18 | **v2.13** | **Geurus의 Herdr 독립·이동 정책 확정** — Herdr 없이 터미널 Claude 세션 이동이 제품 목표. 몸통+상단 그립 모두 이동 손잡이, 위치는 실행 중만 유지·재시작 주 화면 우하단·모니터 분리 시 보이는 영역. 복수 대상 선택은 미결. 직접 세션↔탭 연결이 입증되기 전 점프 구현은 보류. 출처: 사용자 정정·선택 2026-09-18, `docs/plans/CLICK_DRAG_INTERACTION.md`, `docs/research/CLAUDE_TERMINAL_DIRECT_LINK.md` |
+| 2026-09-18 | **v2.12** | **Herdr 부재 시 터미널 직접 연결 조사 선택** — Apple Terminal을 우선해 Claude 세션과 탭을 정확히 연결할 수 있는지 공식 자료·로컬 읽기 전용 증거로 검증한다. 조사 전 자동 점프 가능성을 확정하지 않는다. Herdr에서만 이동·사용자 수동 연결은 이번 선택에서 채택하지 않음; 직접 연결이 성립하지 않으면 정책 재논의. 출처: 사용자 선택 2026-09-18, `docs/plans/CLICK_DRAG_INTERACTION.md` |
+| 2026-09-18 | **v2.11** | **그루 클릭·몸통 드래그 목적 확정** — 클릭으로 연결된 부모 Claude 세션 이동, 몸통 드래그로 정원 패널 이동. 기존 상단 그립 단독 계약은 사용자 선택에 맞춰 정정. Herdr 부재/복수 pane/위치 유지·모니터/상단 그립 정책은 미확정, 세션 매핑 일부만 실측돼 임의 점프 금지. 출처: 사용자 선택 2026-09-18, `docs/plans/CLICK_DRAG_INTERACTION.md`, backend 읽기 전용 조사 |
+| 2026-09-18 | **v2.10** | **HQ 정지 마스터와 앱 B 비교 실험 검증** — 48×52 마스터 점유율·이진 알파·14색·4배 시트 독립 QA PASS, vision 이탈 0. opt-in 앱 DPR 2 실측 가시 78×90 CSS px, 기본 24×30 유지, 259 테스트·빌드 통과. 비정수 DPR 크기 Major 및 OS 실클릭/Spaces·8프레임 미검증으로 제품 기본 채택 보류. 출처: `experiments/hq-sprite-poc/master/independent-qa.md`, `docs/qa/HQ_APP_PREVIEW_QA.md`, `docs/qa/HQ_APP_PREVIEW_REVIEW.md`, `docs/qa/HQ_APP_PREVIEW_VISION.md` |
+| 2026-09-18 | **v2.9** | **HQ 픽셀 제작·첫 비교 규격 확정** — 48×52 논리 셀·192×208 4배 시트, identity-spec 가로 78~83%·세로 84~87% 점유율 목표, 첫 앱 비교 B 96×104. 기존 192×208 직접 제작·기존 neutral 점유율·A/C 우선 비교는 채택하지 않음. 정체성·클릭 통과 또는 실기기 가독성 QA 실패 시 크기 재검토. 추가색 HEX와 제품 기본 크기는 미확정. 출처: 사용자 선택 2026-09-18, `experiments/hq-sprite-poc/hq-design-spec.md` |
+| 2026-09-18 | **v2.8** | **HQ 스프라이트 격리 실험 방향 확정** — 기존 사용자 확정 기준 이미지 유지, 골드·그린 명암 단계의 제한적 추가 허용. 생성 A/B는 부분 알파 문제로 참고 시안만 사용. 정확한 색·표시 크기·앱 적용은 미확정. 출처: 사용자 선택 2026-09-18, `experiments/hq-sprite-poc/codex-imagegen/iteration-2/README.md` |
+| 2026-09-18 | **v2.7** | **Electron 44.4.1 업그레이드·M2 데이터 레이어 로컬 구현 완료.** Vite/Vitest/Node 타입 갱신, 워처·IPC 전체 스냅샷·Zustand 연결. 격리 Electron E2E·테스트 254·review Ready·vision 이탈 0. OS 수동 검증과 장기 메모리 관측은 미확인. 근거: `docs/qa/ELECTRON_44_UPGRADE_EVIDENCE.md`, `docs/qa/ELECTRON_44_EVENT_ORDER.md`, `docs/qa/M2_DATA_LAYER_QA.md`, `agent-log.md` |
 | 2026-09-16 | **v2.6** | **마일스톤 1 완료**(PR #1 스쿼시 머지). 실측으로 드러난 문서 오류 정정 — ① "행 8~11 좌표 4종 동일"은 **EXPR이 덮는 칸** 기준(squash 행 11의 1·12·14열은 다름) ② `sleepy` zzz(행 4~5)·`conflict` 땀은 눈·입 영역 밖 ③ **표정 7종 · 래스터 336장**(기존 6종·288장 표기 수정). **`LEAF` 패치 적용 계약 신설** — 키 삽입 순서대로, 겹치면 나중 키 우선(`stretch`에서 실제로 겹침, 원본과 동일 결과). 디자인 원본 파일명을 정리된 `docs/design/*` 경로로 갱신 |
 | 2026-09-15 | v2.5 | 저장소 확정 — `github.com/sdf5771/geurus` |
 | 2026-09-15 | v2.4 | **최대 리스크 해소 — 서브에이전트 JSONL 실시간 flush 검증 완료.** 실행 도중 줄이 계속 추가되며 버퍼링 없음. **읽기 전용 워처 설계 확정**(훅 불필요 → `settings.json` 미수정 → Herdr·타 도구와 충돌 없음). 디렉터리 감시 필요성(`tail -F` / chokidar `add`) 기록 |

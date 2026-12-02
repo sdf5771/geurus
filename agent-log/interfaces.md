@@ -36,4 +36,16 @@
 
 ## 다음 단계 합의 필요
 
-- 2단계: 서브에이전트 목록·상태 푸시 IPC 스키마 — **backend↔frontend 선합의 후 구현**
+- 그루 클릭 동작과 `focusable` 정책은 해당 사용자 인터랙션을 만들 때 결정한다. 2단계 데이터 레이어에는 클릭 UI를 추가하지 않는다
+
+## IPC 계약 v2 (2단계 데이터 레이어, backend↔frontend 합의 2026-09-18)
+
+- `shared/ipc.ts`는 backend가 소유한다. `window.geurus.subscribeAgentSnapshot(listener): () => void`로 **전체 스냅샷**을 구독하고 해제한다. preload는 listener 등록 뒤 최초 snapshot을 요청하고, 해제 시 해당 wrapper listener만 제거한다
+- 스냅샷: `{ revision: number, agents: AgentSnapshot[], issues: MonitorIssue[] }`. main이 실제 값 변화마다 단조 증가 revision을 부여한다. renderer는 `revision <= lastRevision`을 무시하며 새 구독·reload 때 lastRevision을 초기화한다
+- 에이전트: `{ projectId, projectName, sessionId, agentId, toolUseId, agentType, description, spawnDepth, status, currentTool }`. `toolUseId`·`agentType`·`description`·`spawnDepth`·`currentTool`은 없으면 `null`; status는 `'async_launched' | 'completed' | 'abnormal' | 'unknown'`
+- renderer 식별 키는 `(projectId, sessionId, agentId)` 튜플. `projectId`는 검증된 레코드 `cwd`를 main에서 안정 ID로 매핑하고, `projectName`은 그 basename. 인코딩 디렉터리명을 경로로 역변환하지 않는다
+- `currentTool`은 자식 JSONL에서 가장 나중에 등장한 **미결** `tool_use` 이름 또는 `null`인 대표값이며 유일한 실행 도구라는 뜻이 아니다. `async_launched`도 실행 완료나 현재 활동 확정이 아니다
+- `abnormal`은 실제 종료 알림에서 `completed` 외 status를 관측한 때만. meta 누락·부분 JSONL·일시적 파일 부재·무활동만으로 종료를 추정하지 않고 `unknown` 또는 마지막 유효 상태를 유지한다
+- issue는 `{ sourceKind: 'projects' | 'session' | 'meta' | 'agent-transcript' | 'parent-transcript', code: 'permission-denied' | 'read-failed' | 'invalid-json' | 'invalid-record' | 'missing-cwd', agentKey?: string }`. 절대경로·원문 프롬프트·오류 원문을 IPC에 싣지 않는다
+- main은 `~/.claude/projects` 아래 실경로만 읽고 symlink 탈출을 막는다. 훅·Claude 설정을 수정하지 않는다. renderer는 `window.geurus`가 없을 때 빈 데이터로 안전하게 동작한다
+- 2단계는 데이터·IPC 구독 연결까지. 새 화면·노출 상태 문구·클릭 동작·Herdr 연동은 포함하지 않는다
