@@ -46,7 +46,7 @@
 
 ## 3단계(모션 시스템) 구현 상태 [2026-12-02, frontend]
 
-브랜치 `feat/m3-motion` 커밋 `916df3a`·`7b3d08b`·`302cc07`·`7d0e9f1`. test 259 → **490**, typecheck·build·`snapshot:check` 통과. 실제 화면 움직임·OS 클릭 통과는 **미확인(수동 필요)**.
+브랜치 `feat/m3-motion`(PR #6) 커밋 `e4a8dd1`·`fc16356`·`b6c0304`·`e7289ff`·`b29e457`, Blocker B1 수정 `ba3fc2f`(backend, IPC 완료 신호)·`a54fe47`(frontend, 기준선). test 259 → 490 → **500**, typecheck·build·`snapshot:check` 통과. (이전 기록의 `916df3a`·`7b3d08b`·`302cc07`·`7d0e9f1`은 오기 — 위가 실제 해시) 실제 화면 움직임·OS 클릭 통과는 **미확인(수동 필요)**.
 
 | 파일 | 역할 |
 |---|---|
@@ -62,7 +62,8 @@
 - 앵커: 무대 기본 배율(×2)로 한 번 계산해 고정 → spawn 배율 변화에도 발밑 고정(architecture Nit-1 해소)
 - 히트박스: 그려진 합성 그리드+fx bounding box. 프레임마다 **마지막 커서 위치로 재판정**(커서가 멈춰 있어도 그루가 움직이면 클릭 통과 갱신)
 - 상태 매핑: `abnormal`→crashed, `completed`→done, `async_launched`·`unknown`→working(미결 툴 있으면 tool). **blocked는 M2 데이터에 근거가 없어 데이터로는 안 나온다**(dev 토글로만)
-- 미확인: **첫 스냅샷에서 이미 종료된 에이전트는 확인된 기록으로 제외**(revision −1 빈 상태로 기준선을 잡지 않음). 이후 종료된 done은 done 1회 재생 끝에 확인 처리
+- 미확인: **첫 전체 스캔 완료 스냅샷(`initialScanComplete === true`)에서 이미 종료된 에이전트는 확인된 기록으로 제외**. 이후 종료된 done은 done 1회 재생 끝에 확인 처리
+- 기준선 규칙(B1 수정, `director.ts` `isUsableSnapshot`): `revision >= 0 && initialScanComplete`인 스냅샷만 디렉터가 쓴다. false 스냅샷(rev 0 자리표시자·issue만 있는 중간·루트 없음/권한 없음 재시도)은 **통째로 무시** — 진행 중(working·tool) 표시도 보류하고 시작 spawn 뒤 idle. 루트를 끝내 못 읽으면 계속 idle. 기준선 뒤 false(재구독 시 스토어 초기화)도 무시해 직전 표시 유지 → main이 재전송하는 true로 이어감(tracker의 확인 기록 보존). 렌더러 reload는 디렉터가 새로 만들어져 재전송 true가 새 기준선 — reload 전 미확인이던 종료는 확인된 것으로 사라진다
 - 시작 시 spawn 1회(`SHOULD_SPAWN_ON_START`), dev 강제: `VITE_GEURUS_FORCE_STATE=<blocked|crashed|done|working|tool|idle|sleepy> npm run dev` (빌드에서 제거 확인)
 
 **미정 상수 (정본·원본에 값 없음 — 결정 필요)**
