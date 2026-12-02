@@ -18,10 +18,12 @@ Electron 30+ · React 18 · TypeScript 5 · Vite 5 · Zustand · Canvas 2D(부�
 | devDependencies | electron 30.5.1 · vite 5.4.21 · vite-plugin-electron 0.28.8 · typescript 5.9.3 · vitest 2.1.9 · @vitejs/plugin-react 4.7.0 · @types/react · @types/react-dom · @types/node ^20 |
 
 - `vite-plugin-electron-renderer`는 **제거함**(렌더러 Node shim이 역할 경계를 가림 — review Minor-4)
-- Zustand·chokidar·electron-builder·폰트 패키지는 **아직 미설치** (필요 단계에서 추가)
+- electron-builder·폰트 패키지는 **아직 미설치** (필요 단계에서 추가). `chokidar` 4.0.3(main 감시)과 Zustand 5.0.15(renderer store)는 M2 런타임 **dependencies**에 추가 [2026-09-18]
 - ⚠️ **Electron 30은 지원 종료**(마지막 패치 2024-09-12, EOL 2024-10-14 — 약 23개월 무패치). `npm audit` 실측은 **critical 1 · high 3 · moderate 3**(PM이 앞서 "7건, high 2"로 가볍게 요약한 것을 infra가 정정)
 
-### Electron 업그레이드 검토 (infra, 2026-09-16) — 사용자 결정 대기
+### Electron 업그레이드 검토 (infra, 2026-09-16) — 사용자 승인·의존성 교체 완료 2026-09-18
+
+현재 `package.json`·lockfile에 Electron 44.4.1, Vite 7.3.6, Vitest 4.1.11, `@types/node` 24.13.5 반영. Homebrew Node 24.21.0을 작업 명령에서 사용했고 시스템 기본 Node 23.11.0은 유지했다. test 240·typecheck·build·snapshot 통과, audit 0건, 앱 단독 시작·종료 확인. [검증 기록](../docs/qa/ELECTRON_44_UPGRADE_EVIDENCE.md). WindowServer 전후 수치는 시스템 전체 활동이 섞여 개선/악화 결론 불가. **Electron 44 이벤트 순서·OS 수동 체크리스트는 남음.**
 
 **권고: 지금(2단계 착수 전) 30.5.1 → 44.4.1.** 함께 `vite 7.3.6` · `vitest 4.1.11` · `@types/node ^24`만 올림. `vite-plugin-electron`·`@vitejs/plugin-react`·TS·React는 그대로
 
@@ -66,10 +68,13 @@ Electron 30+ · React 18 · TypeScript 5 · Vite 5 · Zustand · Canvas 2D(부�
 | 툴 | 경로 | 배치 | 확인일 |
 |---|---|---|---|
 | Claude Code | `.claude/agents/*.md` | `backend` · `frontend` · `infra` · `product-planner` · `qa` · `researcher` · `review` · `vision` · `web-design` (9) | 2026-09-15 |
-| Codex | `.codex/agents/*.toml` | `backend` · `frontend` · `qa` · `review` (4) | 2026-09-17 |
+| Codex | `.codex/agents/*.toml` | `backend` · `frontend` · `infra` · `product-planner` · `qa` · `researcher` · `review` · `vision` · `web-design` (9) | 2026-10-16 |
 
-- Codex에는 **vision·infra·product-planner·researcher·web-design이 없다.** 해당 영역 작업이 필요하면 사용자에게 먼저 알리고 범위를 조정한다
-- `AGENTS.md`(Codex용 PM 페르소나)의 `ls .Codex/agents/`는 대소문자 오타 — 실제는 `.codex/agents/`
+- Codex 배치 9종의 심볼릭 링크와 대상 파일 존재를 확인했다 [2026-09-18]. Claude Code 배치 행은 기존 기록을 유지한다
+- 현재 Codex 서브에이전트 실행 환경에서 `web-design` 역할 호출이 거부됐다 [2026-09-18]. 이미지 시안 실험은 PM이 직접 진행한 예외이며, 후속 위임 전 실행 가능 여부를 재확인한다
+- **호출 재점검** [2026-10-16]: 9종 링크 대상 유효. `collaboration.spawn_agent(agent_type="web-design")`는 `agent type is currently not available`로 거부되어 실제 실행 실패. 일반 역할 대체·제작 없음. 실행 환경의 역할 가용성 확인 후 재호출한다
+
+- **도구 역할 분담** [사용자 2026-10-16]: 배치는 양쪽 모두 9종이지만, 코딩은 Claude Code, 시각·에셋 제작은 Codex가 맡는다 → [인덱스](../agent-log.md) 「도구별 역할 분담」
 
 - **미배치**: `ai-engineer` (LLM 기능 없음)
 - `infra`는 **5단계(배포)부터** 투입
@@ -81,3 +86,5 @@ Electron 30+ · React 18 · TypeScript 5 · Vite 5 · Zustand · Canvas 2D(부�
 
 - **앱을 띄우거나 저장소 파일을 만지는 에이전트는 동시에 돌리지 않는다** (qa 실측 중 backend가 같은 파일을 고칠 뻔함). 읽기 전용 review·vision은 병렬 가능
 - 병렬로 커밋할 때는 파일 담당을 나누고 `git add <자기 경로>`만 사용
+
+- **web-design 실패 상세 확인** [2026-10-16]: 내부 `codex_core::agent::role` 로그는 역할 설정 적용 시 `Too many levels of symbolic links (os error 62)`. 링크는 일반 읽기 가능하고 중앙 원본도 정상이나, 링크를 `O_NOFOLLOW`로 열면 같은 오류가 재현된다. 역할 인식 뒤 설정을 읽는 단계의 symlink 처리 충돌로 판단. `[agents]` 등록 누락 원인 아님(standalone TOML 공식 지원). 링크/원본/설정 변경 없이 진단만 수행.

@@ -1,6 +1,6 @@
 # 제품 범위 · 마일스톤
 
-> 최종 갱신: 2026-09-15 · 정본: `docs/GEURUS_PROJECT_CONTEXT.md` 1~2절
+> 최종 갱신: 2026-09-18 · 정본: `docs/GEURUS_PROJECT_CONTEXT.md` 1~2절
 
 ## 프로젝트
 
@@ -16,7 +16,7 @@
 | 0 | 사전 조사 | — | ✅ |
 | 0.5 | 디자인 시안 ①~⑦ | Claude Design | ✅ |
 | 1 | 오버레이 셸 | backend → frontend → qa → review → vision | ✅ **PR #1 머지** [2026-09-16] · 수동 검증 일부 대기 |
-| 2 | 데이터 레이어 (JSONL 워처 → IPC) | backend (IPC 스키마 선합의) | ⬜ **다음 작업** |
+| 2 | 데이터 레이어 (JSONL 워처 → IPC) | backend → frontend → qa → review → vision | ✅ **로컬 구현·검증 완료** [2026-09-18], 커밋·PR 전 |
 | 3 | 모션 시스템 | frontend | ⬜ |
 | 4 | 말풍선 · 정원 패널 | frontend (신규 화면은 web-design 선행) | ⬜ |
 | 5 | 배포 | infra | ⬜ |
