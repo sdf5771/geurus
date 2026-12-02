@@ -102,7 +102,8 @@ function isTerminal(agent: Pick<AgentSnapshot, 'status'>): boolean {
 /**
  * 「미확인」 추적. 스냅샷에는 과거 세션의 종료 에이전트가 전부 들어 있어, 그대로 우선순위를 매기면
  * done·crashed가 영원히 최상위가 된다. 그래서:
- * - **첫 스냅샷에서 이미 종료된 에이전트는 확인된 기록**으로 보고 표시에서 뺀다
+ * - **첫 스냅샷에서 이미 종료된 에이전트는 확인된 기록**으로 보고 표시에서 뺀다. 디렉터는 첫 전체 스캔 완료
+ *   (`initialScanComplete === true`) 스냅샷부터만 넘기므로, 이 「첫 스냅샷」은 시작 시점 기록의 완전한 목록이다
  * - 이후 종료로 바뀐 에이전트만 미확인. done은 `confirmDone()`(done 1회 재생 끝 — MOTION `next:'idle'`)으로,
  *   crashed는 `CRASHED_UNCONFIRMED_HOLD_MS`(미정)로 확인 처리한다
  */

@@ -23,9 +23,24 @@ export function parseForcedState(value: unknown): DisplayState | null {
 }
 
 export interface DirectorSnapshot {
-  /** 스토어 revision. 0 미만이면 아직 스냅샷을 받지 못한 것(종료 기록 기준선을 잡지 않는다) */
+  /** 스토어 revision. 0 미만이면 아직 스냅샷을 받지 못한 것 */
   readonly revision: number
   readonly agents: readonly AgentSnapshot[]
+  /**
+   * main의 첫 전체 스캔 완료 여부(shared/ipc.ts `AgentSnapshotMessage.initialScanComplete`).
+   * false인 스냅샷의 agents는 시작 시점 기록의 일부일 수 있어 디렉터가 통째로 무시한다.
+   */
+  readonly initialScanComplete: boolean
+}
+
+/**
+ * 이 스냅샷을 표시 판정에 써도 되는가.
+ * 「이미 지난 기록」 기준선은 첫 전체 스캔이 끝난 스냅샷에서만 잡아야 한다 — 그 전 스냅샷(rev 0 자리표시자,
+ * issue만 바뀐 중간 스냅샷, 루트를 못 읽어 재시도 중)으로 기준선을 잡으면, 뒤이어 오는 전체 목록의
+ * 과거 종료 기록이 전부 「새로 끝남」(done·crashed)으로 뜬다.
+ */
+export function isUsableSnapshot(snapshot: DirectorSnapshot): boolean {
+  return snapshot.revision >= 0 && snapshot.initialScanComplete
 }
 
 export interface DirectorOptions {
@@ -61,7 +76,8 @@ export function createGeuruDirector(options: DirectorOptions): GeuruDirector {
   const sleepyAfterMs = options.sleepyAfterMs === undefined ? SLEEPY_AFTER_IDLE_MS : options.sleepyAfterMs
   const forced = options.forcedState ?? null
 
-  let snapshot: DirectorSnapshot = { revision: -1, agents: [] }
+  /** 마지막으로 받은 쓸 수 있는 스냅샷. 첫 전체 스캔 완료 전에는 null — 이때는 아무 에이전트도 표시하지 않는다(idle) */
+  let snapshot: DirectorSnapshot | null = null
   let state: DisplayState = forced ?? 'idle'
   let idleSince: number | null = null
   let timer: unknown = null
@@ -80,7 +96,7 @@ export function createGeuruDirector(options: DirectorOptions): GeuruDirector {
     if (forced) {
       next = forced
     } else {
-      const states = snapshot.revision >= 0 ? tracker.update(snapshot.agents, t) : []
+      const states = snapshot ? tracker.update(snapshot.agents, t) : []
       next = topDisplayState(states)
     }
 
@@ -109,6 +125,9 @@ export function createGeuruDirector(options: DirectorOptions): GeuruDirector {
 
   return {
     update(next) {
+      // 완료 전 스냅샷은 버린다. 기준선이 잡힌 뒤 오는 false(재구독 직후 스토어 초기화)도 마찬가지로,
+      // 직전 완료 스냅샷 기준의 표시를 그대로 두고 main이 다시 보내는 true를 기다린다
+      if (!isUsableSnapshot(next)) return
       snapshot = next
       evaluate()
     },

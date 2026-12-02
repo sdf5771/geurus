@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAgentSnapshotStore } from '../agents/agentSnapshotStore'
+import type { AgentSnapshot, AgentSnapshotMessage, AgentStatus } from '../../shared/ipc'
+import { connectAgentSnapshots, createAgentSnapshotStore } from '../agents/agentSnapshotStore'
 import { bakeAllAtlases } from '../sprite/atlas'
 import { MOTION } from '../sprite/motion'
 import { SoftCanvas } from './__testing__/softCanvas'
+import type { DisplayState } from '../motion/displayState'
 import { mountMotionStage, type MotionStageDeps } from './motionStage'
 
 beforeEach(() => {
@@ -166,10 +168,117 @@ describe('mountMotionStage — 스토어 연결', () => {
         description: null, spawnDepth: null, status: 'async_launched', currentTool: null,
       }],
       issues: [],
+      initialScanComplete: true,
     })
     // working 둘째 프레임(stand, dy −2)까지 진행 — stand라 위 좌표 계산이 그대로 맞는다
     vi.advanceTimersByTime(90)
     expect(eyeColor()).toBe('#10182b')
+    unmount()
+  })
+})
+
+describe('mountMotionStage — 첫 전체 스캔 완료 신호(initialScanComplete)', () => {
+  const agent = (agentId: string, status: AgentStatus): AgentSnapshot => ({
+    projectId: 'p', projectName: 'p', sessionId: 's', agentId, toolUseId: null, agentType: null,
+    description: null, spawnDepth: null, status, currentTool: null,
+  })
+  const PAST = [agent('old', 'completed'), agent('bad', 'abnormal'), agent('run', 'unknown')]
+  const issue = { sourceKind: 'session', code: 'read-failed' } as const
+
+  /** main 대신 IPC 메시지를 보내는 가짜 브리지 — 실제 스토어 구독 경로(connectAgentSnapshots)를 그대로 탄다 */
+  function fakeBridge() {
+    let listener: ((m: AgentSnapshotMessage) => void) | null = null
+    return {
+      subscribeAgentSnapshot(next: (m: AgentSnapshotMessage) => void) {
+        listener = next
+        return () => { listener = null }
+      },
+      send(message: AgentSnapshotMessage) {
+        listener?.(message)
+      },
+    }
+  }
+
+  /**
+   * 동작 줄이기로 정지 프레임만 그리게 해, 지금 그려진 얼굴을 픽셀로 읽는다.
+   * 왼쪽 눈 두 칸(스프라이트 (5,8)·(5,9)) — idle·think·conflict·merge가 이 두 칸에서 모두 다르다.
+   */
+  function mountStill(overrides: Partial<MotionStageDeps> = {}) {
+    const harness = mount({ reducedMotion: fakeMediaQuery(true), ...overrides })
+    const face = () => {
+      const box = harness.canvas.opaqueBox()!
+      const p = 2 * DPR
+      const at = (x: number, y: number) => harness.canvas.get(box.left + (x - 2) * p, box.top + (y - 1) * p)
+      return `${at(5, 8)}/${at(5, 9)}`
+    }
+    return { ...harness, face }
+  }
+  /** 강제 상태로 그린 기준 얼굴 — 같은 무대·같은 판독으로 얻어 비교 기준으로 쓴다 */
+  const faceOf = (state: DisplayState) => {
+    const { face, unmount } = mountStill({ forcedState: state })
+    const value = face()
+    unmount()
+    return value
+  }
+
+  it('main 실제 송신 순서: 완료 전 스냅샷으로 기준선을 잡지 않아 과거 종료가 새로 끝남으로 뜨지 않는다', () => {
+    const ref = { idle: faceOf('idle'), working: faceOf('working'), crashed: faceOf('crashed'), done: faceOf('done') }
+    expect(new Set(Object.values(ref)).size).toBe(4) // 판독이 네 상태를 실제로 구분한다
+
+    const { store, face, unmount } = mountStill()
+    const bridge = fakeBridge()
+    const disconnect = connectAgentSnapshots(bridge, store)
+    expect(store.getState().revision).toBe(-1)
+    expect(face()).toBe(ref.idle)
+
+    bridge.send({ revision: 0, agents: [], issues: [], initialScanComplete: false })
+    bridge.send({ revision: 1, agents: [], issues: [issue], initialScanComplete: false })
+    expect(face()).toBe(ref.idle)
+    bridge.send({ revision: 2, agents: PAST, issues: [issue], initialScanComplete: true })
+    expect(store.getState()).toMatchObject({ revision: 2, initialScanComplete: true })
+    // 과거 completed·abnormal은 기준선(이미 지난 기록) — crashed·done이 아니라 남은 진행 중(working)
+    expect(face()).toBe(ref.working)
+
+    // 기준선 뒤 새로 비정상 종료가 생기면 crashed가 나온다
+    bridge.send({ revision: 3, agents: [...PAST.slice(0, 2), agent('run', 'abnormal')], issues: [], initialScanComplete: true })
+    expect(face()).toBe(ref.crashed)
+
+    disconnect()
+    unmount()
+  })
+
+  it('루트를 못 읽어 true가 끝내 오지 않으면 진행 중 기록이 와도 idle에 머문다', () => {
+    const idle = faceOf('idle')
+    const { store, face, unmount } = mountStill()
+    const bridge = fakeBridge()
+    const disconnect = connectAgentSnapshots(bridge, store)
+    bridge.send({ revision: 0, agents: [], issues: [], initialScanComplete: false })
+    for (let r = 1; r <= 5; r += 1) {
+      bridge.send({ revision: r, agents: r === 5 ? PAST : [], issues: [issue], initialScanComplete: false })
+      vi.advanceTimersByTime(10_000)
+      expect(face()).toBe(idle)
+    }
+    disconnect()
+    unmount()
+  })
+
+  it('재구독(cleanup → false 초기화 → main이 현재 값 재전송)에도 과거 종료가 새로 끝남으로 잡히지 않는다', () => {
+    const idle = faceOf('idle')
+    const { store, face, unmount } = mountStill()
+    const first = fakeBridge()
+    const disconnectFirst = connectAgentSnapshots(first, store)
+    first.send({ revision: 0, agents: [], issues: [], initialScanComplete: false })
+    first.send({ revision: 2, agents: [agent('old', 'completed'), agent('bad', 'abnormal')], issues: [], initialScanComplete: true })
+    expect(face()).toBe(idle)
+    disconnectFirst()
+    expect(store.getState()).toMatchObject({ revision: -1, initialScanComplete: false })
+    expect(face()).toBe(idle)
+
+    const second = fakeBridge()
+    const disconnectSecond = connectAgentSnapshots(second, store)
+    second.send({ revision: 2, agents: [agent('old', 'completed'), agent('bad', 'abnormal')], issues: [], initialScanComplete: true })
+    expect(face()).toBe(idle)
+    disconnectSecond()
     unmount()
   })
 })
