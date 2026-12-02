@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">Claude Code 기록에서 그루 오버레이까지</title>
+  <desc id="desc">Claude Code 작업 기록을 읽기 전용으로 관찰하고 데스크톱 오버레이에 전달하는 세 단계 흐름도</desc>
+  <rect width="1200" height="300" rx="20" fill="#0d1220"/>
+  <path d="M0 245H1200M0 246H1200" stroke="#1f273e" stroke-width="2"/>
+  <path d="M0 266H1200" stroke="#161d30" stroke-width="1"/>
+
+  <g font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif" text-anchor="middle">
+    <rect x="36" y="56" width="320" height="188" rx="16" fill="#161d30" stroke="#3a4760" stroke-width="2"/>
+    <rect x="58" y="81" width="50" height="50" rx="8" fill="#1f273e"/>
+    <path d="M73 96h20v3H73zm0 8h15v3H73zm0 8h18v3H73z" fill="#e6a536"/>
+    <text x="196" y="166" fill="#f6f3ea" font-size="25" font-weight="700">Claude Code 기록</text>
+    <text x="196" y="201" fill="#9ba9bd" font-size="16">JSONL 작업 기록</text>
+
+    <rect x="440" y="56" width="320" height="188" rx="16" fill="#161d30" stroke="#6fcf7c" stroke-width="2"/>
+    <rect x="463" y="81" width="50" height="50" rx="8" fill="#1f273e"/>
+    <path d="M473 100l10 10 20-22" fill="none" stroke="#6fcf7c" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/>
+    <text x="600" y="166" fill="#f6f3ea" font-size="25" font-weight="700">읽기 전용 관찰</text>
+    <text x="600" y="201" fill="#9ba9bd" font-size="16">설정·기록 변경 없음</text>
+
+    <rect x="844" y="56" width="320" height="188" rx="16" fill="#161d30" stroke="#e6a536" stroke-width="2"/>
+    <rect x="866" y="81" width="50" height="50" rx="8" fill="#1f273e"/>
+    <path d="M876 118h30M876 118V92h30v26" fill="none" stroke="#e6a536" stroke-width="3"/>
+    <path d="M887 108l4-7 4 7m-4-7v13" fill="none" stroke="#6fcf7c" stroke-width="3"/>
+    <text x="1004" y="166" fill="#f6f3ea" font-size="25" font-weight="700">데스크톱 오버레이</text>
+    <text x="1004" y="201" fill="#9ba9bd" font-size="16">그루로 상태 표현</text>
+  </g>
+
+  <path d="M375 150h44m-13-12 13 12-13 12" fill="none" stroke="#e6a536" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M779 150h44m-13-12 13 12-13 12" fill="none" stroke="#e6a536" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>
