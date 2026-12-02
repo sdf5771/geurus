@@ -1,6 +1,6 @@
 # 제품 범위 · 마일스톤
 
-> 최종 갱신: 2026-09-18 · 정본: `docs/GEURUS_PROJECT_CONTEXT.md` 1~2절
+> 최종 갱신: 2026-12-02 · 정본: `docs/GEURUS_PROJECT_CONTEXT.md` 1~2절
 
 ## 프로젝트
 
@@ -17,7 +17,7 @@
 | 0.5 | 디자인 시안 ①~⑦ | Claude Design | ✅ |
 | 1 | 오버레이 셸 | backend → frontend → qa → review → vision | ✅ **PR #1 머지** [2026-09-16] · 수동 검증 일부 대기 |
 | 2 | 데이터 레이어 (JSONL 워처 → IPC) | backend → frontend → qa → review → vision | ✅ **로컬 구현·검증 완료** [2026-09-18], 커밋·PR 전 |
-| 3 | 모션 시스템 | frontend | ⬜ |
+| 3 | 모션 시스템 | frontend | 🟡 **로컬 구현·단위 검증 완료** [2026-12-02], 브랜치 `feat/m3-motion`(base PR #5), qa/review 전 · push/PR 전 |
 | 4 | 말풍선 · 정원 패널 | frontend (신규 화면은 web-design 선행) | ⬜ |
 | 5 | 배포 | infra | ⬜ |
 
@@ -43,6 +43,44 @@
 - 실시간 flush는 검증됨(훅 불필요). `~/.claude/`는 **읽기만**
 - 실패·취소 시 `status` 실제 값은 표본에 없음 → **블랙리스트**(`completed` 아니면 비정상 종료)
 - 이때 함께 정할 것: **그루 클릭 시 동작**과 그에 따른 `focusable` 정책 ([interfaces.md](interfaces.md))
+
+## 3단계(모션 시스템) 구현 상태 [2026-12-02, frontend]
+
+브랜치 `feat/m3-motion` 커밋 `916df3a`·`7b3d08b`·`302cc07`·`7d0e9f1`. test 259 → **490**, typecheck·build·`snapshot:check` 통과. 실제 화면 움직임·OS 클릭 통과는 **미확인(수동 필요)**.
+
+| 파일 | 역할 |
+|---|---|
+| `src/sprite/motion.ts` | `MOTION` 7종(idle·working·tool·blocked·done·spawn·sleepy) 원본 그대로. `snapshot:check`가 `motion-system.html`의 `MOTION`을 fixture로 직렬화해 키 순서·프레임까지 대조 |
+| `src/motion/player.ts` | 경과 시간으로 진행하는 순수 재생기(loop·next·프레임 한정 expr), `stillFrame`(동작 줄이기) |
+| `src/motion/motionDriver.ts` | 프레임 경계에서만 깨어나는 setTimeout 재생(rAF 폴링 없음). idle·sleepy는 **초당 4프레임**(`IDLE_FRAME_INTERVAL_MS=250`). 동작 줄이기면 정지 포즈+표정 1장, 1회성 모션은 원래 길이 뒤 끝남만 알림 |
+| `src/motion/displayState.ts` | 정본 3-6 우선순위, 미확인 추적, **미정 상수** |
+| `src/motion/director.ts` | 스냅샷 → 최상위 상태 → 재생 대상, dev 강제 토글 파싱 |
+| `src/overlay/motionRender.ts` | 프레임 배치(배율·dx/dy·flip·fx) — 그리기와 히트박스가 같은 값 사용 |
+| `src/overlay/motionStage.ts` | 스토어→디렉터→드라이버→그리기→클릭 통과 배선(React 밖, 통합 테스트 대상) |
+
+- 렌더 규칙: 프레임 배율의 아틀라스 1:1 blit, flip은 셀 가운데 축 정수 거울상(원본 `translate(16) scale(-1,1)` = 열 x→15−x), fx는 개별 `fillRect`(flip 따름). dx·dy는 **그 프레임 배율의 스프라이트 픽셀** 단위
+- 앵커: 무대 기본 배율(×2)로 한 번 계산해 고정 → spawn 배율 변화에도 발밑 고정(architecture Nit-1 해소)
+- 히트박스: 그려진 합성 그리드+fx bounding box. 프레임마다 **마지막 커서 위치로 재판정**(커서가 멈춰 있어도 그루가 움직이면 클릭 통과 갱신)
+- 상태 매핑: `abnormal`→crashed, `completed`→done, `async_launched`·`unknown`→working(미결 툴 있으면 tool). **blocked는 M2 데이터에 근거가 없어 데이터로는 안 나온다**(dev 토글로만)
+- 미확인: **첫 스냅샷에서 이미 종료된 에이전트는 확인된 기록으로 제외**(revision −1 빈 상태로 기준선을 잡지 않음). 이후 종료된 done은 done 1회 재생 끝에 확인 처리
+- 시작 시 spawn 1회(`SHOULD_SPAWN_ON_START`), dev 강제: `VITE_GEURUS_FORCE_STATE=<blocked|crashed|done|working|tool|idle|sleepy> npm run dev` (빌드에서 제거 확인)
+
+**미정 상수 (정본·원본에 값 없음 — 결정 필요)**
+
+| 상수 | 현재 | 근거·영향 |
+|---|---|---|
+| `SLEEPY_AFTER_IDLE_MS` | `null`(자동 전환 없음) | 정본 3-6 「장시간 idle」에 시간 없음. 원본 HTML에도 없음 |
+| `CRASHED_STILL` 모션 | 정지 `stand`+`conflict` | MOTION에 crashed 없음. 표정은 `screen-layout.html` PRIO(crashed→conflict) 근거 |
+| `CRASHED_UNCONFIRMED_HOLD_MS` | `null`(앱 실행 중 계속 유지) | 확인 UI는 M4. null이면 실패 1건 뒤 working·idle이 계속 가려짐 |
+| spawn 뒤 배율 | ×3 → 기본 ×2로 한 단계 줄어듦 | 원본은 spawn 마지막 ×3, idle은 배율 없음. 무대 기본 배율과의 관계 미정 |
+
+**함정**
+
+- 스냅샷에는 과거 세션 에이전트가 전부 들어 있다(최근성 필드 없음). 종료되지 않은 채 끊긴 옛 에이전트(`async_launched`·`unknown`)가 있으면 그루가 **계속 working**으로 보인다 — 프런트에서는 구분 불가, backend 최근성/생존 신호 필요
+- 표시 우선순위상 done(미확인)·crashed가 working을 가린다. done은 1회 재생 뒤 확인 처리로 풀리지만 crashed는 hold 미정이라 안 풀린다
+- idle 초당 4프레임 하향으로 idle bob 일부 프레임(100~120ms짜리·blink 160ms)이 건너뛰어질 수 있다(누적 시간은 보존)
+- stretch 잎 겹침(design.md 이슈 1)이 working·done에서 실제로 재생된다 — 화면에서 어색한지 수동 확인 예약
+- 테스트용 `src/overlay/__testing__/softCanvas.ts`는 정수 좌표·1:1 blit이 아니면 예외 — 픽셀 스냅 위반을 잡는 장치. 제품 코드에서 import 금지
 
 ## 사용자 결정 대기 (제품·정책)
 
