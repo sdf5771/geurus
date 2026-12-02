@@ -1,11 +1,13 @@
 import { appendFile, chmod, mkdtemp, mkdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSnapshotMessage } from '../shared/ipc'
 import { AgentMonitor } from './agentMonitor'
 
 const dirs: string[] = []
+/** root는 chmod 000 파일도 읽는다 — 권한 거부를 재현하는 테스트는 skip으로 집계한다 */
+const isRoot = process.getuid?.() === 0
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
@@ -205,8 +207,8 @@ describe('AgentMonitor', () => {
       }
     })
 
-    it('main 순서 재현: 빈 rev 0 → 접근 오류 issue의 빈 중간 스냅샷(false) → 과거 종료 에이전트를 담은 완료 스냅샷(true)', async () => {
-      if (process.getuid?.() === 0) return // root는 chmod 000도 읽을 수 있어 issue 경로를 재현하지 못한다
+    // root는 chmod 000도 읽을 수 있어 issue 경로를 재현하지 못한다 — 통과가 아니라 skip으로 집계되게 한다
+    it.skipIf(isRoot)('main 순서 재현: 빈 rev 0 → 접근 오류 issue의 빈 중간 스냅샷(false) → 과거 종료 에이전트를 담은 완료 스냅샷(true)', async () => {
       const root = await mkdtemp(path.join(os.tmpdir(), 'geurus-monitor-'))
       dirs.push(root)
       await sessionWithFinishedAgent(root, 'good-project', 'old1')
@@ -290,8 +292,8 @@ describe('AgentMonitor', () => {
       }
     })
 
-    it('N1 재현: 첫 스캔에서 부모 JSONL 읽기 실패(0개·true) → 권한 복구 뒤 나타난 과거 종료는 endedAt < monitorStartedAt', async () => {
-      if (process.getuid?.() === 0) return // root는 chmod 000도 읽을 수 있다
+    // root는 chmod 000도 읽을 수 있다. endedAt 배선·미래 가드는 아래 chmod 없는 케이스가 따로 검증한다
+    it.skipIf(isRoot)('N1 재현: 첫 스캔에서 부모 JSONL 읽기 실패(0개·true) → 권한 복구 뒤 나타난 과거 종료는 endedAt < monitorStartedAt', async () => {
       const root = await mkdtemp(path.join(os.tmpdir(), 'geurus-monitor-'))
       dirs.push(root)
       const project = path.join(root, 'project')
@@ -351,6 +353,58 @@ describe('AgentMonitor', () => {
         await monitor.stop()
       }
     }, 7_000)
+
+    it('endedAt 배선과 5분 미래 가드: 종료 레코드 timestamp를 그대로 싣고, 스캔 시각 +5분까지는 유지·넘으면 null (chmod 없음, 시계 고정)', async () => {
+      const root = await mkdtemp(path.join(os.tmpdir(), 'geurus-monitor-'))
+      dirs.push(root)
+      const project = path.join(root, 'project')
+      const subagents = path.join(project, 'session-1', 'subagents')
+      await mkdir(subagents, { recursive: true })
+      // main 시계를 고정한다. 가드는 스캔 시점 Date.now() 기준이라 실제 대기 없이 경계 양쪽을 만든다
+      const NOW = Date.parse('2026-12-02T12:00:00.000Z')
+      const MINUTE = 60_000
+      const iso = (ms: number) => new Date(ms).toISOString()
+      const cases: Array<[id: string, at: number, expected: number | null]> = [
+        ['past', NOW - 60 * MINUTE, NOW - 60 * MINUTE], // 시작 전 종료도 값 그대로
+        ['now', NOW, NOW],
+        ['plus4m', NOW + 4 * MINUTE, NOW + 4 * MINUTE], // 허용 안쪽
+        ['plus5m', NOW + 5 * MINUTE, NOW + 5 * MINUTE], // 경계(<=)는 유지
+        ['plus5m1', NOW + 5 * MINUTE + 1, null], // 경계 1ms 밖
+        ['plus6m', NOW + 6 * MINUTE, null],
+        ['plus24h', NOW + 24 * 60 * MINUTE, null],
+      ]
+      for (const [id] of cases) await writeFile(path.join(subagents, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'backend', toolUseId: `toolu_${id}` }))
+      const records = [
+        { cwd: '/tmp/project', type: 'assistant', timestamp: iso(NOW - 2 * 60 * MINUTE), message: { content: [
+          ...cases.map(([id]) => ({ type: 'tool_use', name: 'Agent', id: `toolu_${id}`, input: { subagent_type: 'backend' } })),
+          { type: 'tool_use', name: 'Agent', id: 'toolu_running', input: { subagent_type: 'backend' } },
+        ] } },
+        ...cases.map(([id, at], index) => ({ type: 'user', timestamp: iso(at), message: { content: `<task-notification><task-id>${id}</task-id><status>${index % 2 === 0 ? 'completed' : 'failed'}</status></task-notification>` } })),
+      ]
+      await writeFile(path.join(subagents, 'agent-running.meta.json'), JSON.stringify({ agentType: 'backend', toolUseId: 'toolu_running' }))
+      await writeFile(path.join(project, 'session-1.jsonl'), records.map((record) => JSON.stringify(record)).join('\n') + '\n')
+      vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      const sent: AgentSnapshotMessage[] = []
+      const monitor = new AgentMonitor((message) => sent.push(message), root, NOW - 30 * MINUTE)
+      try {
+        await monitor.start()
+        const snapshot = monitor.current()
+        expect(snapshot).toMatchObject({ initialScanComplete: true, monitorStartedAt: NOW - 30 * MINUTE })
+        expect(sent.at(-1)).toBe(snapshot)
+        const byId = new Map(snapshot.agents.map((agent) => [agent.agentId, agent]))
+        expect(byId.size).toBe(cases.length + 1)
+        for (const [id, , expected] of cases) {
+          expect.soft(byId.get(id)?.endedAt, id).toBe(expected)
+          expect.soft(byId.get(id)?.status, id).toBe(cases.findIndex(([other]) => other === id) % 2 === 0 ? 'completed' : 'abnormal')
+        }
+        // 종료가 아니면 endedAt은 null
+        expect(byId.get('running')?.endedAt).toBeNull()
+        expect(byId.get('running')?.status).not.toMatch(/^(completed|abnormal)$/)
+      } finally {
+        vi.restoreAllMocks()
+        await monitor.stop()
+      }
+    })
 
     it('projects 루트를 읽지 못해 재시도하는 동안은 false, 생성 후 스캔이 끝나면 true', async () => {
       const base = await mkdtemp(path.join(os.tmpdir(), 'geurus-monitor-'))
