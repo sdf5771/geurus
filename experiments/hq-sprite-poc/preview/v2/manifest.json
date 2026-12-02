@@ -1,0 +1,215 @@
+{
+  "source": "preview/neutral-192x208.png",
+  "cell": {
+    "width": 192,
+    "height": 208
+  },
+  "baseline": 190,
+  "fringe": {
+    "replacedPixels": 0
+  },
+  "feet": {
+    "fixedPixels": 996
+  },
+  "eyes": {
+    "boxes": [
+      [
+        71,
+        111,
+        88,
+        127
+      ],
+      [
+        112,
+        111,
+        127,
+        127
+      ]
+    ],
+    "outsideMaskDiff": {
+      "half": 0,
+      "closed": 0
+    }
+  },
+  "breathing": {
+    "order": [
+      "breathing/01.png",
+      "breathing/02.png",
+      "breathing/03.png",
+      "breathing/04.png",
+      "breathing/05.png",
+      "breathing/06.png"
+    ],
+    "dy": [
+      0,
+      0,
+      -1,
+      -1,
+      0,
+      0
+    ],
+    "durationMs": [
+      360,
+      340,
+      340,
+      340,
+      340,
+      360
+    ],
+    "totalDurationMs": 2080,
+    "bbox": [
+      [
+        41,
+        30,
+        157,
+        186
+      ],
+      [
+        41,
+        30,
+        157,
+        186
+      ],
+      [
+        41,
+        29,
+        157,
+        186
+      ],
+      [
+        41,
+        29,
+        157,
+        186
+      ],
+      [
+        41,
+        30,
+        157,
+        186
+      ],
+      [
+        41,
+        30,
+        157,
+        186
+      ]
+    ],
+    "footPixelsUnchanged": true,
+    "upperBodyAnchorY": 155,
+    "footBodyContact": {
+      "definition": "unique fixed foot pixels with at least one opaque non-foot 4-neighbor",
+      "baseline": 88,
+      "perFrame": [
+        88,
+        88,
+        88,
+        88,
+        88,
+        88
+      ],
+      "allowedInclusive": [
+        80,
+        96
+      ],
+      "passed": true
+    }
+  },
+  "blink": {
+    "order": [
+      "blink/open.png",
+      "blink/half.png",
+      "blink/closed.png",
+      "blink/half.png",
+      "blink/open.png"
+    ],
+    "insertedDurationMs": 280,
+    "bbox": [
+      [
+        41,
+        30,
+        157,
+        186
+      ],
+      [
+        41,
+        30,
+        157,
+        186
+      ],
+      [
+        41,
+        30,
+        157,
+        186
+      ],
+      [
+        41,
+        30,
+        157,
+        186
+      ],
+      [
+        41,
+        30,
+        157,
+        186
+      ]
+    ],
+    "outsideEyeMaskUnchanged": true
+  },
+  "validation": {
+    "allCells192x208": true,
+    "binaryAlpha": true,
+    "usedBboxesInsideCanvas": true,
+    "encodedAnimation": {
+      "breathingOnly": {
+        "sourceFrames": 6,
+        "displayedFrames": 3,
+        "durationMs": 2080,
+        "webp": {
+          "decodedFrames": 3,
+          "decodedDurationMs": 2080,
+          "alphaMismatchPixels": 0,
+          "visibleRgbMismatchPixels": 0,
+          "meanAbsoluteRgbChannelError": 0.0,
+          "maxRgbChannelError": 0,
+          "pixelExactVisible": true
+        },
+        "gif": {
+          "decodedFrames": 3,
+          "decodedDurationMs": 2080,
+          "alphaMismatchPixels": 0,
+          "visibleRgbMismatchPixels": 35826,
+          "meanAbsoluteRgbChannelError": 1.3436,
+          "maxRgbChannelError": 51,
+          "pixelExactVisible": false
+        }
+      },
+      "breathingWithBlink": {
+        "sourceFrames": 16,
+        "displayedFrames": 9,
+        "durationMs": 4440,
+        "webp": {
+          "decodedFrames": 9,
+          "decodedDurationMs": 4440,
+          "alphaMismatchPixels": 0,
+          "visibleRgbMismatchPixels": 0,
+          "meanAbsoluteRgbChannelError": 0.0,
+          "maxRgbChannelError": 0,
+          "pixelExactVisible": true
+        },
+        "gif": {
+          "decodedFrames": 9,
+          "decodedDurationMs": 4440,
+          "alphaMismatchPixels": 0,
+          "visibleRgbMismatchPixels": 106928,
+          "meanAbsoluteRgbChannelError": 1.331,
+          "maxRgbChannelError": 48,
+          "pixelExactVisible": false
+        }
+      }
+    },
+    "qualityGate": "lossless WebP and PNG; GIF is reference-only because its 256-colour palette cannot preserve the source RGB exactly"
+  }
+}

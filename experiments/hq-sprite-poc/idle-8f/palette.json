@@ -1,0 +1,467 @@
+{
+  "status": "proposed-hq-palette",
+  "source": "../master/neutral-48x52.png",
+  "sourceSha256": "079085cdc7cee656f4de82f435e8723945bdec94fe36ee7ca82fea16d85b8801",
+  "scope": "Geuru HQ idle 8-frame experiment",
+  "areaUnit": "opaque logical pixels per frame",
+  "areaDenominator": {
+    "gold": "all gold pixels",
+    "green": "all green pixels",
+    "other": "all opaque pixels"
+  },
+  "proposedMaxAddedPercentPerFamily": 20,
+  "original": [
+    {
+      "key": "G",
+      "hex": "#E6A536",
+      "group": "gold",
+      "role": "몸통 기본색"
+    },
+    {
+      "key": "D",
+      "hex": "#C98A22",
+      "group": "gold",
+      "role": "몸통 우하단 중간 그늘"
+    },
+    {
+      "key": "H",
+      "hex": "#FFD770",
+      "group": "gold",
+      "role": "몸통 좌상단 하이라이트"
+    },
+    {
+      "key": "L",
+      "hex": "#6FCF7C",
+      "group": "green",
+      "role": "잎의 밝은 기본 면"
+    },
+    {
+      "key": "l",
+      "hex": "#3F9550",
+      "group": "green",
+      "role": "잎의 어두운 기본 면"
+    },
+    {
+      "key": "E",
+      "hex": "#10182B",
+      "group": "other",
+      "role": "눈과 깜빡일 때의 눈꺼풀"
+    },
+    {
+      "key": "W",
+      "hex": "#F4ECD2",
+      "group": "other",
+      "role": "뜬 눈 좌상단 반짝임"
+    },
+    {
+      "key": "k",
+      "hex": "#FF9B6B",
+      "group": "other",
+      "role": "코랄색 볼"
+    },
+    {
+      "key": "b",
+      "hex": "#8A5A1E",
+      "group": "other",
+      "role": "뿌리 발과 몸통 아래 접합부"
+    },
+    {
+      "key": "m",
+      "hex": "#7A4412",
+      "group": "other",
+      "role": "입과 뿌리 발의 깊은 그늘"
+    },
+    {
+      "key": "s",
+      "hex": "#5FB8E6",
+      "group": "other",
+      "role": "땀 효과. Idle 미사용"
+    },
+    {
+      "key": "z",
+      "hex": "#9FB0D8",
+      "group": "other",
+      "role": "수면 효과. Idle 미사용"
+    }
+  ],
+  "proposed": [
+    {
+      "key": "goldMidLight",
+      "hex": "#F2BD50",
+      "group": "gold",
+      "role": "몸통 좌상단 중간 밝기 면"
+    },
+    {
+      "key": "goldDeep",
+      "hex": "#A96F1C",
+      "group": "gold",
+      "role": "몸통 우하단과 뿌리 발 접합부의 깊은 그늘"
+    },
+    {
+      "key": "leafLight",
+      "hex": "#9BDE85",
+      "group": "green",
+      "role": "좌상단 광원을 받는 잎의 작은 하이라이트 면"
+    },
+    {
+      "key": "leafDeep",
+      "hex": "#2E7542",
+      "group": "green",
+      "role": "잎맥 아래와 줄기 분기점의 깊은 그늘"
+    }
+  ],
+  "frames": [
+    {
+      "frame": 1,
+      "name": "01-neutral",
+      "opaquePixels": 1178,
+      "visibleColors": 14,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 0,
+      "newOpaquePixelsVsNeutral": 0,
+      "groups": {
+        "gold": {
+          "pixels": 744,
+          "proposedPixels": 108,
+          "proposedPercent": 14.52
+        },
+        "green": {
+          "pixels": 258,
+          "proposedPixels": 39,
+          "proposedPercent": 15.12
+        }
+      },
+      "pixelsByColor": {
+        "G": 483,
+        "D": 138,
+        "H": 15,
+        "L": 60,
+        "l": 159,
+        "E": 42,
+        "W": 8,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 23,
+        "goldDeep": 85,
+        "leafLight": 16,
+        "leafDeep": 23
+      }
+    },
+    {
+      "frame": 2,
+      "name": "02-inhale-start",
+      "opaquePixels": 1184,
+      "visibleColors": 14,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 25,
+      "newOpaquePixelsVsNeutral": 6,
+      "groups": {
+        "gold": {
+          "pixels": 750,
+          "proposedPixels": 108,
+          "proposedPercent": 14.4
+        },
+        "green": {
+          "pixels": 258,
+          "proposedPixels": 39,
+          "proposedPercent": 15.12
+        }
+      },
+      "pixelsByColor": {
+        "G": 489,
+        "D": 138,
+        "H": 15,
+        "L": 60,
+        "l": 159,
+        "E": 42,
+        "W": 8,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 23,
+        "goldDeep": 85,
+        "leafLight": 16,
+        "leafDeep": 23
+      }
+    },
+    {
+      "frame": 3,
+      "name": "03-inhale-rise",
+      "opaquePixels": 1197,
+      "visibleColors": 14,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 62,
+      "newOpaquePixelsVsNeutral": 19,
+      "groups": {
+        "gold": {
+          "pixels": 754,
+          "proposedPixels": 110,
+          "proposedPercent": 14.59
+        },
+        "green": {
+          "pixels": 267,
+          "proposedPixels": 40,
+          "proposedPercent": 14.98
+        }
+      },
+      "pixelsByColor": {
+        "G": 490,
+        "D": 139,
+        "H": 15,
+        "L": 65,
+        "l": 162,
+        "E": 42,
+        "W": 8,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 25,
+        "goldDeep": 85,
+        "leafLight": 17,
+        "leafDeep": 23
+      }
+    },
+    {
+      "frame": 4,
+      "name": "04-inhale-peak",
+      "opaquePixels": 1206,
+      "visibleColors": 14,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 83,
+      "newOpaquePixelsVsNeutral": 28,
+      "groups": {
+        "gold": {
+          "pixels": 762,
+          "proposedPixels": 113,
+          "proposedPercent": 14.83
+        },
+        "green": {
+          "pixels": 268,
+          "proposedPixels": 40,
+          "proposedPercent": 14.93
+        }
+      },
+      "pixelsByColor": {
+        "G": 493,
+        "D": 141,
+        "H": 15,
+        "L": 66,
+        "l": 162,
+        "E": 42,
+        "W": 8,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 26,
+        "goldDeep": 87,
+        "leafLight": 17,
+        "leafDeep": 23
+      }
+    },
+    {
+      "frame": 5,
+      "name": "05-exhale",
+      "opaquePixels": 1192,
+      "visibleColors": 14,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 47,
+      "newOpaquePixelsVsNeutral": 14,
+      "groups": {
+        "gold": {
+          "pixels": 752,
+          "proposedPixels": 109,
+          "proposedPercent": 14.49
+        },
+        "green": {
+          "pixels": 264,
+          "proposedPixels": 39,
+          "proposedPercent": 14.77
+        }
+      },
+      "pixelsByColor": {
+        "G": 490,
+        "D": 138,
+        "H": 15,
+        "L": 63,
+        "l": 162,
+        "E": 42,
+        "W": 8,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 24,
+        "goldDeep": 85,
+        "leafLight": 16,
+        "leafDeep": 23
+      }
+    },
+    {
+      "frame": 6,
+      "name": "06-return",
+      "opaquePixels": 1180,
+      "visibleColors": 14,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 4,
+      "newOpaquePixelsVsNeutral": 2,
+      "groups": {
+        "gold": {
+          "pixels": 744,
+          "proposedPixels": 108,
+          "proposedPercent": 14.52
+        },
+        "green": {
+          "pixels": 260,
+          "proposedPixels": 39,
+          "proposedPercent": 15.0
+        }
+      },
+      "pixelsByColor": {
+        "G": 483,
+        "D": 138,
+        "H": 15,
+        "L": 62,
+        "l": 159,
+        "E": 42,
+        "W": 8,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 23,
+        "goldDeep": 85,
+        "leafLight": 16,
+        "leafDeep": 23
+      }
+    },
+    {
+      "frame": 7,
+      "name": "07-hold",
+      "opaquePixels": 1178,
+      "visibleColors": 14,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 0,
+      "newOpaquePixelsVsNeutral": 0,
+      "groups": {
+        "gold": {
+          "pixels": 744,
+          "proposedPixels": 108,
+          "proposedPercent": 14.52
+        },
+        "green": {
+          "pixels": 258,
+          "proposedPixels": 39,
+          "proposedPercent": 15.12
+        }
+      },
+      "pixelsByColor": {
+        "G": 483,
+        "D": 138,
+        "H": 15,
+        "L": 60,
+        "l": 159,
+        "E": 42,
+        "W": 8,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 23,
+        "goldDeep": 85,
+        "leafLight": 16,
+        "leafDeep": 23
+      }
+    },
+    {
+      "frame": 8,
+      "name": "08-blink",
+      "opaquePixels": 1178,
+      "visibleColors": 13,
+      "bbox": [
+        5,
+        3,
+        44,
+        48
+      ],
+      "changedPixelsVsNeutral": 40,
+      "newOpaquePixelsVsNeutral": 0,
+      "groups": {
+        "gold": {
+          "pixels": 784,
+          "proposedPixels": 108,
+          "proposedPercent": 13.78
+        },
+        "green": {
+          "pixels": 258,
+          "proposedPixels": 39,
+          "proposedPercent": 15.12
+        }
+      },
+      "pixelsByColor": {
+        "G": 523,
+        "D": 138,
+        "H": 15,
+        "L": 60,
+        "l": 159,
+        "E": 10,
+        "W": 0,
+        "k": 14,
+        "b": 61,
+        "m": 51,
+        "s": 0,
+        "z": 0,
+        "goldMidLight": 23,
+        "goldDeep": 85,
+        "leafLight": 16,
+        "leafDeep": 23
+      }
+    }
+  ]
+}

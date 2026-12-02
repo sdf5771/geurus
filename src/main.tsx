@@ -1,5 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { AgentSnapshotConnection } from './agents/AgentSnapshotConnection'
+import { HqPreviewStage } from './overlay/HqPreviewStage'
 import { OverlayStage } from './overlay/OverlayStage'
 import { ATLAS_CELLS_PER_SCALE, bakeAllAtlases } from './sprite/atlas'
 import './index.css'
@@ -9,6 +11,7 @@ import './index.css'
 const dpr = window.devicePixelRatio || 1
 const bakeStart = performance.now()
 const atlases = bakeAllAtlases(dpr)
+const isHqPreview = import.meta.env.VITE_GEURUS_HQ_PREVIEW === '1'
 if (import.meta.env.DEV) {
   const elapsed = (performance.now() - bakeStart).toFixed(1)
   console.debug(`[geurus] baked ${atlases.size * ATLAS_CELLS_PER_SCALE} sprites (dpr ${dpr}) in ${elapsed}ms`)
@@ -16,6 +19,7 @@ if (import.meta.env.DEV) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <OverlayStage atlases={atlases} dpr={dpr} />
+    <AgentSnapshotConnection />
+    {isHqPreview ? <HqPreviewStage dpr={dpr} /> : <OverlayStage atlases={atlases} dpr={dpr} />}
   </StrictMode>,
 )
