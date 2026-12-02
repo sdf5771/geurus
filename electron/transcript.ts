@@ -81,13 +81,15 @@ export function parseMonitorLines(contents: string, parent: boolean): ParsedLine
       })) } })
     } else if (record['type'] === 'user') {
       if (parent) {
+        // 종료 시각(parentFacts의 endedAt) 판정에 쓰려고 기록 시각만 함께 남긴다
+        const timestamp = string(record['timestamp']) ?? undefined
         const result = object(record['toolUseResult'])
-        if (result) records.push({ type: 'user', toolUseResult: { agentId: result['agentId'], status: result['status'] }, message: { content: contentBlocks(message?.['content']).filter((block) => block['type'] === 'tool_result').map((block) => ({ type: block['type'], tool_use_id: block['tool_use_id'] })) } })
+        if (result) records.push({ type: 'user', timestamp, toolUseResult: { agentId: result['agentId'], status: result['status'] }, message: { content: contentBlocks(message?.['content']).filter((block) => block['type'] === 'tool_result').map((block) => ({ type: block['type'], tool_use_id: block['tool_use_id'] })) } })
         const content = string(message?.['content'])
         if (content?.includes('<task-notification>')) {
           const taskId = /<task-id>\s*([^<]+)\s*<\/task-id>/.exec(content)?.[1]
           const status = /<status>\s*([^<]+)\s*<\/status>/.exec(content)?.[1]
-          if (taskId && status) records.push({ type: 'user', message: { content: `<task-notification><task-id>${taskId}</task-id><status>${status}</status></task-notification>` } })
+          if (taskId && status) records.push({ type: 'user', timestamp, message: { content: `<task-notification><task-id>${taskId}</task-id><status>${status}</status></task-notification>` } })
         }
       } else {
         const blocks = contentBlocks(message?.['content']).filter((block) => block['type'] === 'tool_result')
@@ -111,6 +113,19 @@ export interface ParentAgentFacts {
   agentType: string | null
   description: string | null
   status: AgentStatus
+  /**
+   * 종료 시각(epoch ms). status를 completed·abnormal로 정한 마지막 부모 레코드의 `timestamp`.
+   * 종료가 아니거나 그 레코드에 해석 가능한 timestamp가 없으면 null.
+   */
+  endedAt: number | null
+}
+
+/** ISO 8601 `timestamp` → epoch ms. 없거나 해석할 수 없으면 null */
+function recordTime(record: RecordValue): number | null {
+  const value = string(record['timestamp'])
+  if (!value) return null
+  const ms = Date.parse(value)
+  return Number.isFinite(ms) ? ms : null
 }
 
 export function parentFacts(records: RecordValue[], agentId: string, metaToolUseId: string | null): ParentAgentFacts {
@@ -118,6 +133,7 @@ export function parentFacts(records: RecordValue[], agentId: string, metaToolUse
   let agentType: string | null = null
   let description: string | null = null
   let status: AgentStatus = 'unknown'
+  let endedAt: number | null = null
   const useIds = new Map<string, { agentType: string | null; description: string | null }>()
 
   for (const record of records) {
@@ -142,22 +158,29 @@ export function parentFacts(records: RecordValue[], agentId: string, metaToolUse
       const resultUseId = string(matching?.['tool_use_id'])
       if (resultUseId && (!toolUseId || resultUseId === toolUseId)) toolUseId = resultUseId
       const raw = string(result['status'])
-      if (raw === 'completed') status = 'completed'
-      else if (raw === 'async_launched' && status === 'unknown') status = 'async_launched'
-      else if (raw && raw !== 'async_launched') status = 'abnormal'
+      if (raw === 'completed') {
+        status = 'completed'
+        endedAt = recordTime(record)
+      } else if (raw === 'async_launched' && status === 'unknown') status = 'async_launched'
+      else if (raw && raw !== 'async_launched') {
+        status = 'abnormal'
+        endedAt = recordTime(record)
+      }
     }
     const text = string(message?.['content'])
     if (!text || !text.includes('<task-notification>')) continue
     const taskId = /<task-id>\s*([^<]+)\s*<\/task-id>/.exec(text)?.[1]?.trim()
     if (taskId !== agentId) continue
     const raw = /<status>\s*([^<]+)\s*<\/status>/.exec(text)?.[1]?.trim()
-    if (raw === 'completed') status = 'completed'
-    else if (raw) status = 'abnormal'
+    if (raw) {
+      status = raw === 'completed' ? 'completed' : 'abnormal'
+      endedAt = recordTime(record)
+    }
   }
   const spawned = toolUseId ? useIds.get(toolUseId) : undefined
   agentType = spawned?.agentType ?? null
   description = spawned?.description ?? null
-  return { toolUseId, agentType, description, status }
+  return { toolUseId, agentType, description, status, endedAt }
 }
 
 export function latestPendingTool(records: RecordValue[]): string | null {

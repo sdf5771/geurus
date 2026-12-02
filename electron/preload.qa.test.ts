@@ -35,7 +35,7 @@ describe('preload 에이전트 IPC 경계', () => {
     ])
     const wrappedFirst = electron.on.mock.calls[0]?.[1] as (_event: unknown, snapshot: AgentSnapshotMessage) => void
     const wrappedSecond = electron.on.mock.calls[1]?.[1] as (_event: unknown, snapshot: AgentSnapshotMessage) => void
-    const payload: AgentSnapshotMessage = { revision: 1, agents: [], issues: [] }
+    const payload: AgentSnapshotMessage = { revision: 1, agents: [], issues: [], initialScanComplete: true, monitorStartedAt: 1 }
     wrappedFirst({ sender: 'unexposed-event' }, payload)
     wrappedSecond({ sender: 'unexposed-event' }, payload)
     expect(first).toHaveBeenCalledWith(payload)

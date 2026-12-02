@@ -84,3 +84,10 @@
 
 - 크래시 한도 초과 시 그루가 사라진 채 알림 없음(2단계 이후)
 - Nit-A~D 후속 백로그 ([history/2026-09.md](history/2026-09.md))
+
+## M2↔M3 초기 스냅샷 기준선 경합 — 해소 [review 2026-12-02 PR #6 Blocker → `ba3fc2f`·`a54fe47`·`7ac6f9d`]
+
+- main은 첫 전체 스캔이 끝나기 전 구독 요청에 빈 자리표시자 `{revision:0, agents:[]}`로 답하고(`electron/agentMonitor.ts:48`, `electron/main.ts:125-127`), 접근 오류 issue가 있으면 에이전트가 빈 revision 1을 먼저 보낸다(`agentMonitor.ts:184-190`)
+- M3 디렉터는 revision ≥ 0인 첫 스냅샷을 「이미 지난 기록」 기준선으로 잡으므로(`src/motion/director.ts:83`, `displayState.ts:128`), 렌더러가 스캔보다 먼저 뜨면 과거 완료·비정상 종료가 전부 「새로 끝남」으로 잡혀 crashed에 고정될 수 있다
+- 해소: IPC v2.1 `initialScanComplete`(첫 전체 스캔 완료 전 false) — 디렉터는 true 스냅샷에서만 기준선을 잡고 false는 통째로 무시. 늦게 읽힌 과거 종료(N1)는 IPC v2.2 `endedAt`·`monitorStartedAt`으로 종료가 모니터 시작 이후인 것만 새로 끝남. 계약은 interfaces.md v2.1·v2.2
+- 남은 것: 첫 스캔 약 20초 안에 끝난 에이전트는 기준선에 묻혀 재생되지 않음(review R1) — 기준선을 `isTerminal && !endedAfterStart`로 바꾸면 살릴 수 있으나 crashed 유지 결정(판정함 4)과 함께 정함

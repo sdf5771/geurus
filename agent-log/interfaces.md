@@ -49,3 +49,25 @@
 - issue는 `{ sourceKind: 'projects' | 'session' | 'meta' | 'agent-transcript' | 'parent-transcript', code: 'permission-denied' | 'read-failed' | 'invalid-json' | 'invalid-record' | 'missing-cwd', agentKey?: string }`. 절대경로·원문 프롬프트·오류 원문을 IPC에 싣지 않는다
 - main은 `~/.claude/projects` 아래 실경로만 읽고 symlink 탈출을 막는다. 훅·Claude 설정을 수정하지 않는다. renderer는 `window.geurus`가 없을 때 빈 데이터로 안전하게 동작한다
 - 2단계는 데이터·IPC 구독 연결까지. 새 화면·노출 상태 문구·클릭 동작·Herdr 연동은 포함하지 않는다
+
+### v2.1 — 첫 전체 스캔 완료 신호 (backend 2026-12-02, PR #6 B1/D1 대응)
+
+- 스냅샷에 `initialScanComplete: boolean` 추가 → `{ revision, agents, issues, initialScanComplete }`
+- **true**: projects 루트를 읽어 첫 `discoverAll`이 찾은 모든 세션을 한 번씩 스캔(meta·부모 JSONL·자식 JSONL 결합)한 뒤. 개별 파일 읽기 실패는 issue로 보고하고 해당 세션은 「시도 완료」로 친다. true인 첫 스냅샷의 agents가 「앱 시작 시점에 이미 있던 기록」의 완전한 목록이다
+- **false**: 첫 스캔 전 자리표시자(revision 0), 스캔 도중 issue만 바뀐 중간 스냅샷, projects 루트가 없거나 읽기 권한이 없어 1초 간격으로 재시도하는 동안(루트가 생기고 첫 스캔이 끝나면 true)
+- 단조: main 프로세스 수명 동안 true → false로 돌아가지 않는다. false→true 전환은 agents·issues가 같아도 새 revision으로 보낸다(빈 루트면 rev 1 = `{ agents: [], initialScanComplete: true }`). 앱 재시작은 false부터, 렌더러 reload·재구독은 main의 현재 스냅샷(이미 true면 true)을 받는다
+- 보내는 순서(실데이터): 구독 요청 응답 `rev 0 · [] · false` → (접근 오류 issue가 있으면) `rev 1.. · [] · issues · false` 중간 스냅샷 0개 이상 → `rev N · 전체 agents · true` → 이후 변화마다 `true`
+- 렌더러 규칙(frontend 몫): 「이미 지난 기록」 기준선은 `initialScanComplete === true`인 첫 스냅샷으로 잡는다. revision ≥ 0만으로 기준선을 잡지 않는다
+- 기존 계약(revision 단조 증가·`revision <= last` 무시·구독/해제·오버레이 외 webContents 요청 거부·preload 브리지 시그니처)은 그대로다
+
+### v2.2 — 종료 시각·모니터 시작 시각 (backend 2026-12-02, PR #6 QA N1 대응, 커밋 `7ac6f9d`)
+
+- 배경(N1): 첫 스캔에서 읽기 실패한 세션도 「시도 완료」라 v2.1 true가 나간다. 그 파일이 나중에 읽히면 과거 종료 에이전트가 기준선 뒤 처음 나타나 「새로 끝남」 → crashed 고정
+- 에이전트에 `endedAt: number | null` 추가 — status를 `completed`·`abnormal`로 정한 **마지막 부모 JSONL 레코드의 `timestamp`**(epoch ms). 동기 완료는 `toolUseResult` 레코드, 비동기는 `<task-notification>` 레코드. 종료가 아니거나, timestamp가 없거나 해석 불가거나, 스캔 시점 main 시계보다 **5분 넘게 미래**면 `null`
+- 스냅샷에 `monitorStartedAt: number` 추가 — 이 main 프로세스의 `AgentMonitor` 생성 시각(main `Date.now()`). 모니터 수명 동안 고정, rev 0 자리표시자에도 들어 있다. main 재시작(앱 재시작·dev의 electron 변경)이면 새 값
+- 스냅샷 형태: `{ revision, agents, issues, initialScanComplete, monitorStartedAt }`
+- 렌더러 규칙(이번엔 backend가 소비 측도 함께 수정): 기준선(첫 true 스냅샷의 종료)·확인 기록에 더해, **`endedAt >= monitorStartedAt`인 종료만 새로 끝남**. `endedAt` 또는 `monitorStartedAt`을 모르면 「이번 렌더러 실행에서 진행 중으로 본 적이 있는 에이전트」만 센다(모르는 기록은 놓치는 쪽 = done 미재생을 택함, crashed 영구 고정 방지). 지난 기록으로 본 에이전트는 확인 집합에 넣지 않아, 나중에 새 종료 레코드로 `endedAt`이 시작 뒤로 바뀌면 다시 판정
+- 두 값은 같은 기기 벽시계(Claude Code가 쓴 ISO timestamp vs Electron main `Date.now()`)라 바로 비교한다. 렌더러 `performance.now()`와 섞지 않는다
+- 근거(실측 2026-12-02, `~/.claude/projects` 읽기 전용, 개수만 집계): 부모 JSONL 19개의 종료 레코드 **1,273건(task-notification 1,269 · 동기 toolUseResult 4) 모두 timestamp 있음·해석 가능·UTC `Z`**, 고유 종료 에이전트 752개 중 timestamp 없음 0. 파일 mtime·현재 시각보다 미래인 값 0. 기록 순서 역전 30건(최대 123ms) — 시작 시각 비교에는 무시할 수준. 파일 mtime은 에이전트별이 아니고(부모 파일 하나에 수백 종료) 아무 append에도 바뀌어 대체로 쓰지 않음
+- 알려진 한계: 시작 직전 ±수백 ms 안에 끝난 종료는 레코드 시각에 따라 지난 기록으로 분류될 수 있다(놓치는 방향). 시작 뒤 벽시계가 뒤로 크게 조정되면 그 사이 새 종료를 놓칠 수 있다(놓치는 방향). 다른 기기에서 복사된 기록이 시작 뒤 시각을 가지면 새로 끝남으로 뜰 수 있다(5분 넘는 미래는 차단)
+- N2(시작 시 권한 없던 루트·폴더 재스캔 없음)와의 관계: 나중에 재스캔이 들어와 오래된 프로젝트가 늦게 발견돼도 그 종료들은 `endedAt < monitorStartedAt`이라 지난 기록으로 걸러진다 → 재스캔 추가에 안전

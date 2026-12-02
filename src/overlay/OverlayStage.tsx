@@ -1,20 +1,17 @@
 import { useEffect, useRef } from 'react'
-import { drawSprite, type AtlasSet } from '../sprite/atlas'
-import { composeGrid } from '../sprite/compose'
-import type { ExprKey } from '../sprite/expr'
-import { boundsToCssRect, isInsideRect, opaqueBounds } from '../sprite/hitbox'
-import { leafFor, type LeafKey } from '../sprite/leaf'
-import type { PoseKey } from '../sprite/pose'
-import type { SpriteScale } from '../sprite/raster'
-import { createHitTracker } from './hitTracker'
+import { agentSnapshotStore } from '../agents/agentSnapshotStore'
+import { parseForcedState } from '../motion/director'
+import type { AtlasSet } from '../sprite/atlas'
 import { createIgnoreMouseSender } from './ignoreMouseBridge'
-import { cellOriginForAnchor, stageAnchor } from './placement'
+import { mountMotionStage } from './motionStage'
 
-/** 1단계 정지 렌더 — 그루 1마리, stand + idle + pair, ×2(GARDEN idle 배율) */
-const STAGE_SCALE: SpriteScale = 2
-const STAGE_POSE: PoseKey = 'stand'
-const STAGE_LEAF: LeafKey = leafFor(STAGE_SCALE, 'pair')
-const STAGE_EXPR: ExprKey = 'idle'
+/** 앱 시작 시 그루가 땅에서 자라나는 spawn을 한 번 재생 */
+const SHOULD_SPAWN_ON_START = true
+
+/** dev 전용 상태 강제 토글: `VITE_GEURUS_FORCE_STATE=blocked npm run dev` (빌드에서는 항상 null) */
+const FORCED_STATE = import.meta.env.DEV ? parseForcedState(import.meta.env.VITE_GEURUS_FORCE_STATE) : null
+
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
 /** 페이지당 하나 — 브리지 부재 경고가 StrictMode 이중 마운트에도 한 번만 뜨게 모듈 범위에 둔다 */
 const sendIgnoreMouse = createIgnoreMouseSender(
@@ -36,8 +33,7 @@ export function OverlayStage({ atlases, dpr }: OverlayStageProps) {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    const atlas = atlases.get(STAGE_SCALE)
-    if (!canvas || !atlas) return
+    if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -46,40 +42,23 @@ export function OverlayStage({ atlases, dpr }: OverlayStageProps) {
     canvas.height = Math.round(canvas.clientHeight * dpr)
     ctx.imageSmoothingEnabled = false
 
-    const cell = cellOriginForAnchor(
-      stageAnchor(canvas.width, canvas.height, atlas.pixelScale),
-      atlas.pixelScale,
-    )
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    drawSprite(ctx, atlas, STAGE_POSE, STAGE_LEAF, STAGE_EXPR, cell.x, cell.y)
-
-    // 히트박스 = 렌더된 합성 그리드의 불투명 픽셀 bounding box (잎 사이 틈에서 깜빡이지 않게)
-    const bounds = opaqueBounds(composeGrid(STAGE_POSE, STAGE_LEAF, STAGE_EXPR))
-    const hitRect = bounds && boundsToCssRect(bounds, cell.x, cell.y, atlas.pixelScale, dpr)
-    const tracker = createHitTracker(sendIgnoreMouse)
-    // 재로드 등으로 main 상태가 트래커의 "밖" 가정과 어긋날 수 있어 마운트 시 클릭 통과로 맞춘다
-    tracker.sync()
-
-    const handleMouseMove = (event: MouseEvent) => {
-      tracker.update(isInsideRect(hitRect, event.clientX, event.clientY))
-    }
-    const handleMouseLeave = () => tracker.leave()
-    const handleClick = (event: MouseEvent) => {
-      if (import.meta.env.DEV && isInsideRect(hitRect, event.clientX, event.clientY)) {
-        console.debug('[geurus] geuru click captured', event.clientX, event.clientY)
-      }
-    }
-
-    const root = document.documentElement
-    window.addEventListener('mousemove', handleMouseMove)
-    root.addEventListener('mouseleave', handleMouseLeave)
-    window.addEventListener('click', handleClick)
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      root.removeEventListener('mouseleave', handleMouseLeave)
-      window.removeEventListener('click', handleClick)
-      tracker.leave()
-    }
+    return mountMotionStage({
+      ctx,
+      width: canvas.width,
+      height: canvas.height,
+      atlases,
+      dpr,
+      store: agentSnapshotStore,
+      setIgnoreMouse: sendIgnoreMouse,
+      pointerTarget: window,
+      leaveTarget: document.documentElement,
+      reducedMotion: window.matchMedia?.(REDUCED_MOTION_QUERY) ?? null,
+      forcedState: FORCED_STATE,
+      shouldSpawnOnStart: SHOULD_SPAWN_ON_START,
+      onGeuruClick: import.meta.env.DEV
+        ? (x, y) => console.debug('[geurus] geuru click captured', x, y)
+        : undefined,
+    })
   }, [atlases, dpr])
 
   return <canvas ref={canvasRef} className="overlay-stage" />

@@ -31,6 +31,8 @@ const RETRY_MS = 1_000
 const MAX_CACHED_TRANSCRIPTS = 1_024
 const MAX_CACHED_METAS = 2_048
 const READ_CHUNK_BYTES = 256 * 1024
+/** 스캔 시점보다 이만큼 넘게 미래인 종료 timestamp는 다른 시계의 기록으로 보고 endedAt을 비운다 */
+const FUTURE_END_TOLERANCE_MS = 5 * 60 * 1000
 
 function errorCode(error: unknown): MonitorIssue['code'] {
   const code = (error as NodeJS.ErrnoException)?.code
@@ -45,7 +47,10 @@ export class AgentMonitor {
   private watcher: FSWatcher | null = null
   private rootReal = ''
   private revision = 0
-  private snapshot: AgentSnapshotMessage = { revision: 0, agents: [], issues: [] }
+  private snapshot: AgentSnapshotMessage
+  /** 첫 discoverAll이 찾은 세션 중 아직 한 번도 스캔하지 않은 것. null이면 첫 discoverAll 전. */
+  private initialSessions: Set<string> | null = null
+  private initialScanComplete = false
   private readonly sessions = new Map<string, SessionState>()
   private readonly transcriptCache = new Map<string, TranscriptCache>()
   private readonly metaCache = new Map<string, { dev: number; ino: number; size: number; mtimeMs: number; value: Record<string, unknown> }>()
@@ -61,7 +66,11 @@ export class AgentMonitor {
   constructor(
     private readonly send: (snapshot: AgentSnapshotMessage) => void,
     private readonly root = path.join(os.homedir(), '.claude', 'projects'),
-  ) {}
+    /** 「앱 시작 뒤 종료」 판정 기준 시각(epoch ms). 테스트에서만 바꾼다 */
+    private readonly startedAt = Date.now(),
+  ) {
+    this.snapshot = { revision: 0, agents: [], issues: [], initialScanComplete: false, monitorStartedAt: startedAt }
+  }
 
   current(): AgentSnapshotMessage {
     return this.snapshot
@@ -120,6 +129,9 @@ export class AgentMonitor {
     await new Promise<void>((resolve) => watcher.once('ready', resolve))
     if (this.stopped) return
     await this.discoverAll()
+    // 첫 스캔 대상 확정. discoverAll 도중 다른 processPending이 이미 가져간 세션은 그 실행이 끝날 때 반영된다.
+    // 그 실행은 아직 루프 안에서 대기 중이므로(processing=true) 아래 완료 판정은 그 실행의 끝에서 일어난다.
+    if (!this.initialScanComplete) this.initialSessions = new Set(this.pendingSessions)
     await this.processPending()
   }
 
@@ -154,7 +166,14 @@ export class AgentMonitor {
       for (const projectDir of projects) await this.discoverProject(projectDir)
       const sessions = [...this.pendingSessions]
       this.pendingSessions.clear()
-      for (const sessionDir of sessions) await this.scanSession(sessionDir)
+      for (const sessionDir of sessions) {
+        await this.scanSession(sessionDir)
+        this.initialSessions?.delete(sessionDir)
+      }
+      if (this.initialSessions && this.initialSessions.size === 0) {
+        this.initialSessions = null
+        this.initialScanComplete = true
+      }
       this.publish()
     } finally {
       this.processing = false
@@ -340,6 +359,7 @@ export class AgentMonitor {
       const key = agentKey(projectId, sessionId, agentId)
       const agentType = typeof meta['agentType'] === 'string' ? meta['agentType'] : facts.agentType
       if (!facts.toolUseId || !agentType) issues.push({ sourceKind: 'meta', code: 'invalid-record', agentKey: key })
+      const endedAt = facts.endedAt !== null && facts.endedAt <= Date.now() + FUTURE_END_TOLERANCE_MS ? facts.endedAt : null
       next.agents.set(agentId, {
         projectId, projectName: path.basename(cwd), sessionId, agentId,
         toolUseId: facts.toolUseId,
@@ -348,6 +368,7 @@ export class AgentMonitor {
         spawnDepth: Number.isInteger(meta['spawnDepth']) ? (meta['spawnDepth'] as number) : null,
         status: facts.status,
         currentTool: latestPendingTool(transcript.records),
+        endedAt,
       })
       next.missingSince.delete(agentId)
     }
@@ -386,8 +407,12 @@ export class AgentMonitor {
     }
     agents.sort((a, b) => agentKey(a.projectId, a.sessionId, a.agentId).localeCompare(agentKey(b.projectId, b.sessionId, b.agentId)))
     issues.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-    if (JSON.stringify({ agents, issues }) === JSON.stringify({ agents: this.snapshot.agents, issues: this.snapshot.issues })) return
-    this.snapshot = { revision: ++this.revision, agents, issues }
+    const initialScanComplete = this.initialScanComplete
+    if (
+      initialScanComplete === this.snapshot.initialScanComplete &&
+      JSON.stringify({ agents, issues }) === JSON.stringify({ agents: this.snapshot.agents, issues: this.snapshot.issues })
+    ) return
+    this.snapshot = { revision: ++this.revision, agents, issues, initialScanComplete, monitorStartedAt: this.startedAt }
     this.send(this.snapshot)
   }
 }
