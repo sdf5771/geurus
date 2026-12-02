@@ -1,4 +1,5 @@
 import path from 'node:path'
+import os from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BrowserWindow, Menu, app, ipcMain, screen } from 'electron'
 import { IPC } from '../shared/ipc'
@@ -6,6 +7,7 @@ import { applySetIgnoreMouse } from './ignoreMouse'
 import { OVERLAY_MARGIN, OVERLAY_SIZE, bottomRightPosition } from './overlayBounds'
 import { bindOverlayRecovery } from './overlayRecovery'
 import { createTray } from './tray'
+import { AgentMonitor } from './agentMonitor'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -24,6 +26,14 @@ const DEV_SERVER_URL = !app.isPackaged && VITE_DEV_SERVER_URL ? VITE_DEV_SERVER_
 const OPEN_DEVTOOLS = DEV_SERVER_URL !== null && process.env['GEURUS_DEVTOOLS'] === '1'
 
 let overlay: BrowserWindow | null = null
+// 통합 QA용 격리 입력. 패키징 앱은 환경변수를 무시하고 실제 Claude 기록만 읽는다.
+const DEV_PROJECTS_ROOT = !app.isPackaged && process.env['GEURUS_DEV_PROJECTS_ROOT']
+const PROJECTS_ROOT = DEV_PROJECTS_ROOT && path.isAbsolute(DEV_PROJECTS_ROOT)
+  ? DEV_PROJECTS_ROOT
+  : path.join(os.homedir(), '.claude', 'projects')
+const agentMonitor = new AgentMonitor((snapshot) => {
+  if (overlay && !overlay.isDestroyed()) overlay.webContents.send(IPC.agentSnapshot, snapshot)
+}, PROJECTS_ROOT)
 
 function createOverlayWindow(): BrowserWindow {
   const { workArea } = screen.getPrimaryDisplay()
@@ -112,6 +122,14 @@ if (!gotLock) {
   ipcMain.on(IPC.overlaySetIgnoreMouse, (event, payload: unknown) => {
     applySetIgnoreMouse(overlay, event.sender, payload)
   })
+  ipcMain.on(IPC.agentSnapshotRequest, (event) => {
+    if (!overlay || overlay.isDestroyed() || event.sender !== overlay.webContents) return
+    event.sender.send(IPC.agentSnapshot, agentMonitor.current())
+  })
+
+  app.on('before-quit', () => {
+    void agentMonitor.stop()
+  })
 
   app.on('window-all-closed', () => {
     app.quit()
@@ -124,5 +142,6 @@ if (!gotLock) {
     app.dock?.hide()
     createTray()
     overlay = createOverlayWindow()
+    void agentMonitor.start()
   })
 }
