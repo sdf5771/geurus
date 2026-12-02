@@ -20,7 +20,7 @@ const agent = {
 } as const
 
 function snapshot(revision: number): AgentSnapshotMessage {
-  return { revision, agents: [{ ...agent }], issues: [] }
+  return { revision, agents: [{ ...agent }], issues: [], initialScanComplete: true }
 }
 
 describe('agent snapshot subscription', () => {
@@ -34,8 +34,8 @@ describe('agent snapshot subscription', () => {
     )
 
     receive(snapshot(2))
-    receive({ revision: 1, agents: [], issues: [] })
-    receive({ revision: 2, agents: [], issues: [] })
+    receive({ revision: 1, agents: [], issues: [], initialScanComplete: true })
+    receive({ revision: 2, agents: [], issues: [], initialScanComplete: true })
     expect(store.getState().revision).toBe(2)
     expect(store.getState().agents).toEqual([{ ...agent }])
     expect(agentIdentity(store.getState().agents[0])).toEqual([
@@ -46,7 +46,20 @@ describe('agent snapshot subscription', () => {
 
     cleanup()
     expect(unsubscribe).toHaveBeenCalledTimes(1)
-    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [] })
+    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [], initialScanComplete: false })
+  })
+
+  it('첫 전체 스캔 완료 여부를 그대로 전달한다', () => {
+    const store = createAgentSnapshotStore()
+    let receive: (value: AgentSnapshotMessage) => void = () => undefined
+    const cleanup = connectAgentSnapshots({ subscribeAgentSnapshot: (listener) => ((receive = listener), () => undefined) }, store)
+    expect(store.getState().initialScanComplete).toBe(false)
+    receive({ revision: 0, agents: [], issues: [], initialScanComplete: false })
+    expect(store.getState()).toMatchObject({ revision: 0, initialScanComplete: false })
+    receive({ revision: 2, agents: [{ ...agent }], issues: [], initialScanComplete: true })
+    expect(store.getState()).toMatchObject({ revision: 2, initialScanComplete: true })
+    cleanup()
+    expect(store.getState().initialScanComplete).toBe(false)
   })
 
   it('StrictMode의 mount-cleanup-mount에서 재구독하며 이전 콜백을 차단한다', () => {
@@ -78,7 +91,7 @@ describe('agent snapshot subscription', () => {
     const store = createAgentSnapshotStore()
     store.setState(snapshot(3))
     const cleanup = connectAgentSnapshots(undefined, store)
-    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [] })
+    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [], initialScanComplete: false })
     expect(cleanup).not.toThrow()
   })
 })

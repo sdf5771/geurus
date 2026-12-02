@@ -36,6 +36,16 @@ export interface AgentSnapshotMessage {
   revision: number
   agents: AgentSnapshot[]
   issues: MonitorIssue[]
+  /**
+   * 첫 전체 스캔이 끝났는가. true인 스냅샷의 agents가 「앱 시작 시점에 이미 있던 기록」의 완전한 목록이다.
+   * - true 조건: projects 루트를 읽어 찾은 모든 세션을 한 번씩 스캔(meta·부모 JSONL·자식 JSONL 결합)한 뒤.
+   *   개별 파일 읽기 실패(issue로 보고)가 있어도 그 세션은 「시도 완료」로 보고 true가 된다.
+   * - false: 첫 스캔 전 자리표시자(revision 0), 스캔 도중 issue만 바뀐 중간 스냅샷,
+   *   projects 루트를 읽지 못해 재시도 중인 동안(루트가 없거나 권한 없음).
+   * - 한 번 true가 되면 main 프로세스 수명 동안 다시 false가 되지 않는다. false→true 전환은
+   *   agents·issues가 같아도 새 revision으로 보낸다. 앱을 다시 켜면 false부터 시작한다.
+   */
+  initialScanComplete: boolean
 }
 
 /** preload가 `window.geurus`로 노출하는 렌더러 API */

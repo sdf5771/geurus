@@ -49,3 +49,13 @@
 - issue는 `{ sourceKind: 'projects' | 'session' | 'meta' | 'agent-transcript' | 'parent-transcript', code: 'permission-denied' | 'read-failed' | 'invalid-json' | 'invalid-record' | 'missing-cwd', agentKey?: string }`. 절대경로·원문 프롬프트·오류 원문을 IPC에 싣지 않는다
 - main은 `~/.claude/projects` 아래 실경로만 읽고 symlink 탈출을 막는다. 훅·Claude 설정을 수정하지 않는다. renderer는 `window.geurus`가 없을 때 빈 데이터로 안전하게 동작한다
 - 2단계는 데이터·IPC 구독 연결까지. 새 화면·노출 상태 문구·클릭 동작·Herdr 연동은 포함하지 않는다
+
+### v2.1 — 첫 전체 스캔 완료 신호 (backend 2026-12-02, PR #6 B1/D1 대응)
+
+- 스냅샷에 `initialScanComplete: boolean` 추가 → `{ revision, agents, issues, initialScanComplete }`
+- **true**: projects 루트를 읽어 첫 `discoverAll`이 찾은 모든 세션을 한 번씩 스캔(meta·부모 JSONL·자식 JSONL 결합)한 뒤. 개별 파일 읽기 실패는 issue로 보고하고 해당 세션은 「시도 완료」로 친다. true인 첫 스냅샷의 agents가 「앱 시작 시점에 이미 있던 기록」의 완전한 목록이다
+- **false**: 첫 스캔 전 자리표시자(revision 0), 스캔 도중 issue만 바뀐 중간 스냅샷, projects 루트가 없거나 읽기 권한이 없어 1초 간격으로 재시도하는 동안(루트가 생기고 첫 스캔이 끝나면 true)
+- 단조: main 프로세스 수명 동안 true → false로 돌아가지 않는다. false→true 전환은 agents·issues가 같아도 새 revision으로 보낸다(빈 루트면 rev 1 = `{ agents: [], initialScanComplete: true }`). 앱 재시작은 false부터, 렌더러 reload·재구독은 main의 현재 스냅샷(이미 true면 true)을 받는다
+- 보내는 순서(실데이터): 구독 요청 응답 `rev 0 · [] · false` → (접근 오류 issue가 있으면) `rev 1.. · [] · issues · false` 중간 스냅샷 0개 이상 → `rev N · 전체 agents · true` → 이후 변화마다 `true`
+- 렌더러 규칙(frontend 몫): 「이미 지난 기록」 기준선은 `initialScanComplete === true`인 첫 스냅샷으로 잡는다. revision ≥ 0만으로 기준선을 잡지 않는다
+- 기존 계약(revision 단조 증가·`revision <= last` 무시·구독/해제·오버레이 외 webContents 요청 거부·preload 브리지 시그니처)은 그대로다

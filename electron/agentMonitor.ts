@@ -45,7 +45,10 @@ export class AgentMonitor {
   private watcher: FSWatcher | null = null
   private rootReal = ''
   private revision = 0
-  private snapshot: AgentSnapshotMessage = { revision: 0, agents: [], issues: [] }
+  private snapshot: AgentSnapshotMessage = { revision: 0, agents: [], issues: [], initialScanComplete: false }
+  /** 첫 discoverAll이 찾은 세션 중 아직 한 번도 스캔하지 않은 것. null이면 첫 discoverAll 전. */
+  private initialSessions: Set<string> | null = null
+  private initialScanComplete = false
   private readonly sessions = new Map<string, SessionState>()
   private readonly transcriptCache = new Map<string, TranscriptCache>()
   private readonly metaCache = new Map<string, { dev: number; ino: number; size: number; mtimeMs: number; value: Record<string, unknown> }>()
@@ -120,6 +123,9 @@ export class AgentMonitor {
     await new Promise<void>((resolve) => watcher.once('ready', resolve))
     if (this.stopped) return
     await this.discoverAll()
+    // 첫 스캔 대상 확정. discoverAll 도중 다른 processPending이 이미 가져간 세션은 그 실행이 끝날 때 반영된다.
+    // 그 실행은 아직 루프 안에서 대기 중이므로(processing=true) 아래 완료 판정은 그 실행의 끝에서 일어난다.
+    if (!this.initialScanComplete) this.initialSessions = new Set(this.pendingSessions)
     await this.processPending()
   }
 
@@ -154,7 +160,14 @@ export class AgentMonitor {
       for (const projectDir of projects) await this.discoverProject(projectDir)
       const sessions = [...this.pendingSessions]
       this.pendingSessions.clear()
-      for (const sessionDir of sessions) await this.scanSession(sessionDir)
+      for (const sessionDir of sessions) {
+        await this.scanSession(sessionDir)
+        this.initialSessions?.delete(sessionDir)
+      }
+      if (this.initialSessions && this.initialSessions.size === 0) {
+        this.initialSessions = null
+        this.initialScanComplete = true
+      }
       this.publish()
     } finally {
       this.processing = false
@@ -386,8 +399,12 @@ export class AgentMonitor {
     }
     agents.sort((a, b) => agentKey(a.projectId, a.sessionId, a.agentId).localeCompare(agentKey(b.projectId, b.sessionId, b.agentId)))
     issues.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-    if (JSON.stringify({ agents, issues }) === JSON.stringify({ agents: this.snapshot.agents, issues: this.snapshot.issues })) return
-    this.snapshot = { revision: ++this.revision, agents, issues }
+    const initialScanComplete = this.initialScanComplete
+    if (
+      initialScanComplete === this.snapshot.initialScanComplete &&
+      JSON.stringify({ agents, issues }) === JSON.stringify({ agents: this.snapshot.agents, issues: this.snapshot.issues })
+    ) return
+    this.snapshot = { revision: ++this.revision, agents, issues, initialScanComplete }
     this.send(this.snapshot)
   }
 }

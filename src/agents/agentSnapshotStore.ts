@@ -5,9 +5,11 @@ export interface AgentSnapshotState {
   revision: number
   agents: AgentSnapshot[]
   issues: MonitorIssue[]
+  /** main의 첫 전체 스캔 완료 여부(shared/ipc.ts 계약). false인 동안 agents는 시작 시점 기록의 일부일 수 있다. */
+  initialScanComplete: boolean
 }
 
-const EMPTY_SNAPSHOT: AgentSnapshotState = { revision: -1, agents: [], issues: [] }
+const EMPTY_SNAPSHOT: AgentSnapshotState = { revision: -1, agents: [], issues: [], initialScanComplete: false }
 
 export const agentSnapshotStore = createAgentSnapshotStore()
 
@@ -35,6 +37,7 @@ export function connectAgentSnapshots(
       revision: snapshot.revision,
       agents: snapshot.agents,
       issues: snapshot.issues,
+      initialScanComplete: snapshot.initialScanComplete,
     })
   }
   const unsubscribe = bridge.subscribeAgentSnapshot(receive)
