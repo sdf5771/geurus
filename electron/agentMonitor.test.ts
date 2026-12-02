@@ -194,11 +194,11 @@ describe('AgentMonitor', () => {
       const root = await mkdtemp(path.join(os.tmpdir(), 'geurus-monitor-'))
       dirs.push(root)
       const sent: AgentSnapshotMessage[] = []
-      const monitor = new AgentMonitor((message) => sent.push(message), root)
+      const monitor = new AgentMonitor((message) => sent.push(message), root, 1234)
       try {
-        expect(monitor.current()).toEqual({ revision: 0, agents: [], issues: [], initialScanComplete: false })
+        expect(monitor.current()).toEqual({ revision: 0, agents: [], issues: [], initialScanComplete: false, monitorStartedAt: 1234 })
         await monitor.start()
-        expect(sent).toEqual([{ revision: 1, agents: [], issues: [], initialScanComplete: true }])
+        expect(sent).toEqual([{ revision: 1, agents: [], issues: [], initialScanComplete: true, monitorStartedAt: 1234 }])
         expect(monitor.current()).toBe(sent[0])
       } finally {
         await monitor.stop()
@@ -289,6 +289,68 @@ describe('AgentMonitor', () => {
         await monitor.stop()
       }
     })
+
+    it('N1 재현: 첫 스캔에서 부모 JSONL 읽기 실패(0개·true) → 권한 복구 뒤 나타난 과거 종료는 endedAt < monitorStartedAt', async () => {
+      if (process.getuid?.() === 0) return // root는 chmod 000도 읽을 수 있다
+      const root = await mkdtemp(path.join(os.tmpdir(), 'geurus-monitor-'))
+      dirs.push(root)
+      const project = path.join(root, 'project')
+      const subagents = path.join(project, 'session-1', 'subagents')
+      await mkdir(subagents, { recursive: true })
+      const pastAt = Date.now() - 3_600_000
+      const iso = (ms: number) => new Date(ms).toISOString()
+      for (const id of ['h1', 'h2']) await writeFile(path.join(subagents, `agent-${id}.meta.json`), JSON.stringify({ agentType: 'backend', toolUseId: `toolu_${id}` }))
+      const parentFile = path.join(project, 'session-1.jsonl')
+      const records = [
+        { cwd: '/tmp/project', type: 'assistant', timestamp: iso(pastAt - 1_000), message: { content: [
+          { type: 'tool_use', name: 'Agent', id: 'toolu_h1', input: { subagent_type: 'backend' } },
+          { type: 'tool_use', name: 'Agent', id: 'toolu_h2', input: { subagent_type: 'backend' } },
+        ] } },
+        { type: 'user', timestamp: iso(pastAt), message: { content: '<task-notification><task-id>h1</task-id><status>completed</status></task-notification>' } },
+        { type: 'user', timestamp: iso(pastAt + 1), message: { content: '<task-notification><task-id>h2</task-id><status>failed</status></task-notification>' } },
+      ]
+      await writeFile(parentFile, records.map((record) => JSON.stringify(record)).join('\n') + '\n')
+      await chmod(parentFile, 0o000)
+      const startedAt = Date.now()
+      const sent: AgentSnapshotMessage[] = []
+      const monitor = new AgentMonitor((message) => sent.push(message), root, startedAt)
+      try {
+        await monitor.start()
+        const firstTrue = sent.find((message) => message.initialScanComplete)
+        expect(firstTrue).toMatchObject({ agents: [], monitorStartedAt: startedAt })
+        expect(firstTrue?.issues).toContainEqual({ sourceKind: 'parent-transcript', code: 'permission-denied' })
+        await chmod(parentFile, 0o644)
+        await until(() => monitor.current().agents.length === 2)
+        const late = monitor.current()
+        expect(late).toMatchObject({ initialScanComplete: true, monitorStartedAt: startedAt })
+        expect(late.agents.map((agent) => [agent.agentId, agent.status, agent.endedAt])).toEqual([
+          ['h1', 'completed', pastAt],
+          ['h2', 'abnormal', pastAt + 1],
+        ])
+        expect(late.agents.every((agent) => agent.endedAt !== null && agent.endedAt < late.monitorStartedAt)).toBe(true)
+
+        // 시작 뒤 종료는 endedAt ≥ monitorStartedAt, 다른 시계의 먼 미래 timestamp는 신뢰하지 않는다(null)
+        await writeFile(path.join(subagents, 'agent-n1.meta.json'), JSON.stringify({ agentType: 'backend', toolUseId: 'toolu_n1' }))
+        await writeFile(path.join(subagents, 'agent-f1.meta.json'), JSON.stringify({ agentType: 'backend', toolUseId: 'toolu_f1' }))
+        const endedNow = Date.now()
+        await appendFile(parentFile, [
+          { type: 'assistant', timestamp: iso(endedNow), message: { content: [
+            { type: 'tool_use', name: 'Agent', id: 'toolu_n1', input: { subagent_type: 'backend' } },
+            { type: 'tool_use', name: 'Agent', id: 'toolu_f1', input: { subagent_type: 'backend' } },
+          ] } },
+          { type: 'user', timestamp: iso(endedNow), message: { content: '<task-notification><task-id>n1</task-id><status>completed</status></task-notification>' } },
+          { type: 'user', timestamp: iso(endedNow + 24 * 3_600_000), message: { content: '<task-notification><task-id>f1</task-id><status>failed</status></task-notification>' } },
+        ].map((record) => JSON.stringify(record)).join('\n') + '\n')
+        await until(() => monitor.current().agents.length === 4)
+        const byId = new Map(monitor.current().agents.map((agent) => [agent.agentId, agent]))
+        expect(byId.get('n1')).toMatchObject({ status: 'completed', endedAt: endedNow })
+        expect(endedNow).toBeGreaterThanOrEqual(startedAt)
+        expect(byId.get('f1')).toMatchObject({ status: 'abnormal', endedAt: null })
+      } finally {
+        await chmod(parentFile, 0o644).catch(() => undefined)
+        await monitor.stop()
+      }
+    }, 7_000)
 
     it('projects 루트를 읽지 못해 재시도하는 동안은 false, 생성 후 스캔이 끝나면 true', async () => {
       const base = await mkdtemp(path.join(os.tmpdir(), 'geurus-monitor-'))

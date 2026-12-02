@@ -17,10 +17,11 @@ const agent = {
   spawnDepth: 1,
   status: 'async_launched',
   currentTool: null,
+  endedAt: null,
 } as const
 
 function snapshot(revision: number): AgentSnapshotMessage {
-  return { revision, agents: [{ ...agent }], issues: [], initialScanComplete: true }
+  return { revision, agents: [{ ...agent }], issues: [], initialScanComplete: true, monitorStartedAt: 1 }
 }
 
 describe('agent snapshot subscription', () => {
@@ -34,8 +35,8 @@ describe('agent snapshot subscription', () => {
     )
 
     receive(snapshot(2))
-    receive({ revision: 1, agents: [], issues: [], initialScanComplete: true })
-    receive({ revision: 2, agents: [], issues: [], initialScanComplete: true })
+    receive({ revision: 1, agents: [], issues: [], initialScanComplete: true, monitorStartedAt: 1 })
+    receive({ revision: 2, agents: [], issues: [], initialScanComplete: true, monitorStartedAt: 1 })
     expect(store.getState().revision).toBe(2)
     expect(store.getState().agents).toEqual([{ ...agent }])
     expect(agentIdentity(store.getState().agents[0])).toEqual([
@@ -46,7 +47,7 @@ describe('agent snapshot subscription', () => {
 
     cleanup()
     expect(unsubscribe).toHaveBeenCalledTimes(1)
-    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [], initialScanComplete: false })
+    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [], initialScanComplete: false, monitorStartedAt: null })
   })
 
   it('첫 전체 스캔 완료 여부를 그대로 전달한다', () => {
@@ -54,10 +55,10 @@ describe('agent snapshot subscription', () => {
     let receive: (value: AgentSnapshotMessage) => void = () => undefined
     const cleanup = connectAgentSnapshots({ subscribeAgentSnapshot: (listener) => ((receive = listener), () => undefined) }, store)
     expect(store.getState().initialScanComplete).toBe(false)
-    receive({ revision: 0, agents: [], issues: [], initialScanComplete: false })
-    expect(store.getState()).toMatchObject({ revision: 0, initialScanComplete: false })
-    receive({ revision: 2, agents: [{ ...agent }], issues: [], initialScanComplete: true })
-    expect(store.getState()).toMatchObject({ revision: 2, initialScanComplete: true })
+    receive({ revision: 0, agents: [], issues: [], initialScanComplete: false, monitorStartedAt: 1 })
+    expect(store.getState()).toMatchObject({ revision: 0, initialScanComplete: false, monitorStartedAt: 1 })
+    receive({ revision: 2, agents: [{ ...agent }], issues: [], initialScanComplete: true, monitorStartedAt: 1 })
+    expect(store.getState()).toMatchObject({ revision: 2, initialScanComplete: true, monitorStartedAt: 1 })
     cleanup()
     expect(store.getState().initialScanComplete).toBe(false)
   })
@@ -91,7 +92,7 @@ describe('agent snapshot subscription', () => {
     const store = createAgentSnapshotStore()
     store.setState(snapshot(3))
     const cleanup = connectAgentSnapshots(undefined, store)
-    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [], initialScanComplete: false })
+    expect(store.getState()).toEqual({ revision: -1, agents: [], issues: [], initialScanComplete: false, monitorStartedAt: null })
     expect(cleanup).not.toThrow()
   })
 })

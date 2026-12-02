@@ -31,6 +31,11 @@ export interface DirectorSnapshot {
    * false인 스냅샷의 agents는 시작 시점 기록의 일부일 수 있어 디렉터가 통째로 무시한다.
    */
   readonly initialScanComplete: boolean
+  /**
+   * main 모니터 시작 시각(epoch ms, shared/ipc.ts `AgentSnapshotMessage.monitorStartedAt`).
+   * 에이전트 `endedAt`과 비교해 「앱 시작 뒤에 일어난 종료」만 새로 끝남으로 센다. 모르면 null
+   */
+  readonly monitorStartedAt: number | null
 }
 
 /**
@@ -96,7 +101,7 @@ export function createGeuruDirector(options: DirectorOptions): GeuruDirector {
     if (forced) {
       next = forced
     } else {
-      const states = snapshot ? tracker.update(snapshot.agents, t) : []
+      const states = snapshot ? tracker.update(snapshot.agents, t, snapshot.monitorStartedAt) : []
       next = topDisplayState(states)
     }
 

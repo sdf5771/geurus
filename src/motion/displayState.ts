@@ -100,16 +100,36 @@ function isTerminal(agent: Pick<AgentSnapshot, 'status'>): boolean {
 }
 
 /**
+ * 이 종료가 앱 시작 뒤에 일어났는가.
+ * - `endedAt`·`monitorStartedAt`이 둘 다 있으면 `endedAt >= monitorStartedAt` (같은 기기 벽시계끼리 비교)
+ * - 어느 한쪽이 없으면(timestamp 없는 기록 — 실측 0건) 이 앱 실행 중 진행 중으로 본 적이 있을 때만 시작 뒤 종료로 본다.
+ *   모르는 기록을 새로 끝남으로 세면 crashed가 영구 고정되므로, 놓치는 쪽(done 미재생)을 택한다
+ */
+export function endedAfterStart(
+  agent: Pick<AgentSnapshot, 'endedAt'>,
+  monitorStartedAt: number | null,
+  seenRunning: boolean,
+): boolean {
+  if (agent.endedAt === null || monitorStartedAt === null) return seenRunning
+  return agent.endedAt >= monitorStartedAt
+}
+
+/**
  * 「미확인」 추적. 스냅샷에는 과거 세션의 종료 에이전트가 전부 들어 있어, 그대로 우선순위를 매기면
  * done·crashed가 영원히 최상위가 된다. 그래서:
  * - **첫 스냅샷에서 이미 종료된 에이전트는 확인된 기록**으로 보고 표시에서 뺀다. 디렉터는 첫 전체 스캔 완료
  *   (`initialScanComplete === true`) 스냅샷부터만 넘기므로, 이 「첫 스냅샷」은 시작 시점 기록의 완전한 목록이다
- * - 이후 종료로 바뀐 에이전트만 미확인. done은 `confirmDone()`(done 1회 재생 끝 — MOTION `next:'idle'`)으로,
+ * - 기준선 밖이라도 **종료가 앱(main 모니터) 시작 뒤에 일어난 것만** 새로 끝남이다(`endedAfterStart`).
+ *   첫 스캔에서 읽기 실패한 세션이 나중에 읽히면 과거 종료가 기준선 뒤에 처음 나타나는데(N1), 이를 지난 기록으로 가린다
+ * - 새로 끝남은 미확인. done은 `confirmDone()`(done 1회 재생 끝 — MOTION `next:'idle'`)으로,
  *   crashed는 `CRASHED_UNCONFIRMED_HOLD_MS`(미정)로 확인 처리한다
  */
 export interface AttentionTracker {
-  /** 스냅샷을 반영하고 지금 표시할 상태 목록을 돌려준다 */
-  update(agents: readonly AgentSnapshot[], now: number): DisplayState[]
+  /**
+   * 스냅샷을 반영하고 지금 표시할 상태 목록을 돌려준다.
+   * `monitorStartedAt`은 main 모니터 시작 시각(epoch ms) — `now`(표시 시계)와는 다른 시계다
+   */
+  update(agents: readonly AgentSnapshot[], now: number, monitorStartedAt: number | null): DisplayState[]
   /** 지금 미확인인 done을 모두 확인 처리 */
   confirmDone(): void
   /** crashed 확인 처리 시각 중 가장 이른 것 — 그때 다시 `update`해야 한다. 없으면 null */
@@ -119,12 +139,14 @@ export interface AttentionTracker {
 export function createAttentionTracker(crashedHoldMs: number | null = CRASHED_UNCONFIRMED_HOLD_MS): AttentionTracker {
   let baseline: Set<string> | null = null
   const confirmed = new Set<string>()
+  /** 진행 중(종료 아님)으로 본 적이 있는 에이전트 — `endedAt`이 없을 때의 판정 근거 */
+  const seenRunning = new Set<string>()
   /** 종료로 바뀐 것을 처음 본 시각 */
   const terminalSince = new Map<string, number>()
   let lastAgents: readonly AgentSnapshot[] = []
 
   return {
-    update(agents, now) {
+    update(agents, now, monitorStartedAt) {
       lastAgents = agents
       if (!baseline) baseline = new Set(agents.filter(isTerminal).map(agentKey))
       const states: DisplayState[] = []
@@ -132,10 +154,17 @@ export function createAttentionTracker(crashedHoldMs: number | null = CRASHED_UN
         const key = agentKey(agent)
         if (!isTerminal(agent)) {
           terminalSince.delete(key)
+          seenRunning.add(key)
           states.push(classifyAgent(agent))
           continue
         }
         if (baseline.has(key) || confirmed.has(key)) continue
+        // 앱 시작 전에 끝난 기록 — 늦게 읽혀 처음 나타나도 표시하지 않는다(N1). 확인 집합에 넣지 않아
+        // 나중에 같은 에이전트의 새 종료 레코드(endedAt 갱신)가 오면 다시 판정한다
+        if (!endedAfterStart(agent, monitorStartedAt, seenRunning.has(key))) {
+          terminalSince.delete(key)
+          continue
+        }
         if (!terminalSince.has(key)) terminalSince.set(key, now)
         const state = classifyAgent(agent)
         if (state === 'crashed' && crashedHoldMs !== null && now - terminalSince.get(key)! >= crashedHoldMs) {
